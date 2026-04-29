@@ -1,20 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  type Item = { id: string; name: string; slug: string; image_url: string };
+  type Item = { id: string; name: string; slug: string; image_url: string | null };
 
   let left = $state<Item | null>(null);
   let right = $state<Item | null>(null);
-  let voted = $state(false);
+  let message = $state('');
   let loading = $state(true);
-  let error = $state('');
 
   async function loadMatchup() {
     loading = true;
-    voted = false;
-    error = '';
-    const res = await fetch('/api/matchup');
-    if (!res.ok) { error = 'Failed to load matchup'; loading = false; return; }
+    message = '';
+    const res = await fetch('/api/matchup?universe=minecraft');
     const data = await res.json();
     left = data.left;
     right = data.right;
@@ -22,12 +19,18 @@
   }
 
   async function vote(winner: Item, loser: Item) {
-    voted = true;
-    await fetch('/api/vote', {
+    const res = await fetch('/api/vote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ winner_id: winner.id, loser_id: loser.id })
+      body: JSON.stringify({ winner_id: winner.id, loser_id: loser.id }),
     });
+    const data = await res.json();
+    if (data.success) {
+      message = `You voted for ${winner.name}!`;
+      await loadMatchup();
+    } else {
+      message = `Error: ${data.error}`;
+    }
   }
 
   onMount(loadMatchup);
@@ -35,30 +38,32 @@
 
 <main>
   <h1>BestBlock</h1>
-  <p class="subtitle">Which is better?</p>
+  <p class="subtitle">Which one is better?</p>
 
   {#if loading}
-    <p>Loading...</p>
-  {:else if error}
-    <p class="error">{error}</p>
+    <p class="loading">Loading matchup...</p>
   {:else if left && right}
-    <div class="arena">
-      <button class="item" class:winner={voted} onclick={() => !voted && vote(left!, right!)}>
-        <img src={left.image_url} alt={left.name} />
+    <div class="matchup">
+      <button class="item" onclick={() => vote(left!, right!)}>
+        {#if left.image_url}
+          <img src={left.image_url} alt={left.name} />
+        {/if}
         <span>{left.name}</span>
       </button>
 
       <span class="vs">VS</span>
 
-      <button class="item" class:winner={voted} onclick={() => !voted && vote(right!, left!)}>
-        <img src={right.image_url} alt={right.name} />
+      <button class="item" onclick={() => vote(right!, left!)}>
+        {#if right.image_url}
+          <img src={right.image_url} alt={right.name} />
+        {/if}
         <span>{right.name}</span>
       </button>
     </div>
+  {/if}
 
-    {#if voted}
-      <button class="next" onclick={loadMatchup}>Next matchup →</button>
-    {/if}
+  {#if message}
+    <p class="message">{message}</p>
   {/if}
 </main>
 
@@ -68,15 +73,19 @@
     max-width: 800px;
     margin: 4rem auto;
     text-align: center;
+    padding: 0 1rem;
   }
+
   h1 { font-size: 2.5rem; margin-bottom: 0.25rem; }
   .subtitle { color: #666; margin-bottom: 2rem; }
+  .loading { color: #999; }
 
-  .arena {
+  .matchup {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 2rem;
+    margin: 2rem 0;
   }
 
   .item {
@@ -89,33 +98,35 @@
     border-radius: 12px;
     background: #fff;
     cursor: pointer;
-    transition: transform 0.1s, border-color 0.1s;
     width: 220px;
+    transition: border-color 0.2s, transform 0.1s;
   }
-  .item:hover:not(:disabled) {
-    transform: scale(1.04);
-    border-color: #333;
+
+  .item:hover {
+    border-color: #4caf50;
+    transform: scale(1.03);
   }
+
   .item img {
     width: 96px;
     height: 96px;
     image-rendering: pixelated;
   }
-  .item span { font-size: 1.1rem; font-weight: bold; }
 
-  .vs { font-size: 1.5rem; font-weight: bold; color: #999; }
-
-  .next {
-    margin-top: 2rem;
-    padding: 0.75rem 2rem;
-    font-size: 1rem;
-    background: #333;
-    color: white;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
+  .item span {
+    font-size: 1.1rem;
+    font-weight: bold;
   }
-  .next:hover { background: #000; }
 
-  .error { color: red; }
+  .vs {
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: #999;
+  }
+
+  .message {
+    margin-top: 1rem;
+    font-size: 1.1rem;
+    color: #4caf50;
+  }
 </style>
