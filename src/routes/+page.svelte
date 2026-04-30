@@ -41,11 +41,23 @@
     }
   }
 
-  async function fillQueue() {
-    const needed = QUEUE_SIZE - queue.length;
-    const fetches = Array.from({ length: needed }, fetchMatchup);
-    const results = await Promise.all(fetches);
-    queue = [...queue, ...results.filter((m): m is Matchup => m !== null)];
+  let refillPromise: Promise<void> | null = null;
+
+  async function fillQueue(): Promise<void> {
+    if (refillPromise) return refillPromise;
+    refillPromise = (async () => {
+      const needed = QUEUE_SIZE - queue.length;
+      if (needed <= 0) return;
+      const fetches = Array.from({ length: needed }, fetchMatchup);
+      const results = await Promise.all(fetches);
+      const fresh = results.filter((m): m is Matchup => m !== null);
+      queue = [...queue, ...fresh].slice(0, QUEUE_SIZE);
+    })();
+    try {
+      await refillPromise;
+    } finally {
+      refillPromise = null;
+    }
   }
 
   async function vote(winner: Item, loser: Item) {
