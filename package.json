@@ -12,7 +12,11 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"seed": "tsx src/scripts/seed.ts",
 		"votes:generate": "tsx src/scripts/generate-votes.ts",
-		"votes:clear": "tsx src/scripts/clear-votes.ts"
+		"votes:clear": "tsx src/scripts/clear-votes.ts",
+		"assets:fetch": "tsx src/scripts/fetch-assets.ts",
+		"assets:blocks": "tsx src/scripts/fetch-assets.ts -- --type=block",
+		"assets:items": "tsx src/scripts/fetch-assets.ts -- --type=item",
+		"assets:mobs": "tsx src/scripts/fetch-assets.ts -- --type=mob"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-auto": "^7.0.1",
