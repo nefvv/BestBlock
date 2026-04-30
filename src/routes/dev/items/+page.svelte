@@ -205,13 +205,14 @@
     if (!createTagName.trim()) return;
     creatingTag = true;
     createTagError = '';
+    const createTagUniverseSlug = panelItem?.universes?.slug ?? selectedUniverse ?? null;
     const res = await fetch('/api/dev/tags', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: createTagName.trim(),
         tag_group: createTagGroup.trim() || null,
-        universe_slug: selectedUniverse || 'minecraft',
+        universe_slug: createTagUniverseSlug,
       }),
     });
     const data = await res.json();
