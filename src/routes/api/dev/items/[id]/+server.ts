@@ -1,8 +1,10 @@
 import { json } from '@sveltejs/kit';
 import { supabaseAdmin } from '$lib/server/supabase-admin';
+import { requireAdminToken } from '$lib/server/admin-guard';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params }) => {
+export const GET: RequestHandler = async ({ params, request }) => {
+  requireAdminToken(request);
   const { data: item, error } = await supabaseAdmin
     .from('items')
     .select('id, name, slug, image_url, wins, appearances, is_active, universe_id, category_id, universes(name, slug), categories(name, slug), item_tags(tag_id, tags(id, name, tag_group))')
@@ -14,6 +16,7 @@ export const GET: RequestHandler = async ({ params }) => {
 };
 
 export const PATCH: RequestHandler = async ({ params, request }) => {
+  requireAdminToken(request);
   const body = await request.json();
   const allowed: Record<string, unknown> = {};
   if (typeof body.is_active === 'boolean') allowed.is_active = body.is_active;
@@ -33,7 +36,8 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
   return json({ item: data });
 };
 
-export const DELETE: RequestHandler = async ({ params }) => {
+export const DELETE: RequestHandler = async ({ params, request }) => {
+  requireAdminToken(request);
   const { error } = await supabaseAdmin
     .from('items')
     .delete()

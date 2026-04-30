@@ -1,8 +1,10 @@
 import { json } from '@sveltejs/kit';
 import { supabaseAdmin } from '$lib/server/supabase-admin';
+import { requireAdminToken } from '$lib/server/admin-guard';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, request }) => {
+  requireAdminToken(request);
   const universeSlug = url.searchParams.get('universe');
 
   let query = supabaseAdmin
@@ -26,6 +28,7 @@ export const GET: RequestHandler = async ({ url }) => {
 };
 
 export const POST: RequestHandler = async ({ request }) => {
+  requireAdminToken(request);
   const body = await request.json();
   const { name, tag_group, universe_slug } = body;
 

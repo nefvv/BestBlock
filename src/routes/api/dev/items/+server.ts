@@ -1,9 +1,11 @@
 import { json } from '@sveltejs/kit';
 import { supabase } from '$lib/supabase';
 import { supabaseAdmin } from '$lib/server/supabase-admin';
+import { requireAdminToken } from '$lib/server/admin-guard';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, request }) => {
+  requireAdminToken(request);
   const universeSlug = url.searchParams.get('universe');
 
   // Fetch all universes for the filter dropdown
@@ -33,6 +35,7 @@ export const GET: RequestHandler = async ({ url }) => {
 };
 
 export const POST: RequestHandler = async ({ request }) => {
+  requireAdminToken(request);
   const body = await request.json();
   const { name, slug, universe_id, image_url, tag_ids } = body;
 

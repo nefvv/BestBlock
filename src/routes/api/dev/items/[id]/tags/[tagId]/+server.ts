@@ -1,8 +1,10 @@
 import { json } from '@sveltejs/kit';
 import { supabaseAdmin } from '$lib/server/supabase-admin';
+import { requireAdminToken } from '$lib/server/admin-guard';
 import type { RequestHandler } from './$types';
 
-export const DELETE: RequestHandler = async ({ params }) => {
+export const DELETE: RequestHandler = async ({ params, request }) => {
+  requireAdminToken(request);
   const { error } = await supabaseAdmin
     .from('item_tags')
     .delete()

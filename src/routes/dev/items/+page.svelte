@@ -3,6 +3,19 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
 
+  let adminToken = $state('');
+  let tokenStorageWarning = $state('');
+
+  function devFetch(url: string, options: RequestInit = {}): Promise<Response> {
+    return fetch(url, {
+      ...options,
+      headers: {
+        ...(options.headers as Record<string, string> | undefined),
+        'x-admin-token': adminToken,
+      },
+    });
+  }
+
   type Universe = { id: string; name: string; slug: string };
   type Tag = { id: string; name: string; tag_group: string | null; universe_id: string | null };
   type ItemTag = { tag_id: string; tags: Tag };
@@ -93,8 +106,8 @@
     const params = new URLSearchParams();
     if (selectedUniverse) params.set('universe', selectedUniverse);
     const [itemsRes, tagsRes] = await Promise.all([
-      fetch(`/api/dev/items?${params}`),
-      fetch('/api/dev/tags')
+      devFetch(`/api/dev/items?${params}`),
+      devFetch('/api/dev/tags')
     ]);
     const itemsData = await itemsRes.json();
     const tagsData = await tagsRes.json();
@@ -119,7 +132,14 @@
     selectedUniverse = $page.url.searchParams.get('universe') ?? '';
   });
 
-  onMount(load);
+  onMount(() => {
+    try {
+      adminToken = localStorage.getItem('devAdminToken') ?? '';
+    } catch {
+      tokenStorageWarning = 'Token cannot be saved (storage unavailable).';
+    }
+    load();
+  });
 
   let filtered = $derived(
     items.filter(i => {
@@ -139,7 +159,7 @@
     createTagGroup = '';
     createTagError = '';
 
-    const res = await fetch(`/api/dev/items/${item.id}`);
+    const res = await devFetch(`/api/dev/items/${item.id}`);
     const data = await res.json();
     if (data.error) {
       panelError = data.error;
@@ -159,7 +179,7 @@
   async function toggleActive() {
     if (!panelItem) return;
     const newVal = !panelItem.is_active;
-    const res = await fetch(`/api/dev/items/${panelItem.id}`, {
+    const res = await devFetch(`/api/dev/items/${panelItem.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ is_active: newVal }),
@@ -172,7 +192,7 @@
 
   async function deleteItem() {
     if (!panelItem) return;
-    const res = await fetch(`/api/dev/items/${panelItem.id}`, { method: 'DELETE' });
+    const res = await devFetch(`/api/dev/items/${panelItem.id}`, { method: 'DELETE' });
     const data = await res.json();
     if (data.error) { panelError = data.error; return; }
     items = items.filter(i => i.id !== panelItem!.id);
@@ -181,7 +201,7 @@
 
   async function removeTag(tagId: string) {
     if (!panelItem) return;
-    const res = await fetch(`/api/dev/items/${panelItem.id}/tags/${tagId}`, { method: 'DELETE' });
+    const res = await devFetch(`/api/dev/items/${panelItem.id}/tags/${tagId}`, { method: 'DELETE' });
     const data = await res.json();
     if (data.error) { panelError = data.error; return; }
     panelItem = { ...panelItem, item_tags: panelItem.item_tags.filter(t => t.tag_id !== tagId) };
@@ -189,7 +209,7 @@
 
   async function addTag() {
     if (!panelItem || !newTagId) return;
-    const res = await fetch(`/api/dev/items/${panelItem.id}/tags`, {
+    const res = await devFetch(`/api/dev/items/${panelItem.id}/tags`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tag_id: newTagId }),
@@ -207,7 +227,7 @@
     creatingTag = true;
     createTagError = '';
     const createTagUniverseSlug = panelItem?.universes?.slug ?? selectedUniverse ?? null;
-    const res = await fetch('/api/dev/tags', {
+    const res = await devFetch('/api/dev/tags', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -221,14 +241,14 @@
     if (data.error) { createTagError = data.error; return; }
     allTags = [...allTags, data.tag];
     if (panelItem) {
-      const attachRes = await fetch(`/api/dev/items/${panelItem.id}/tags`, {
+      const attachRes = await devFetch(`/api/dev/items/${panelItem.id}/tags`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tag_id: data.tag.id }),
       });
       const attachData = await attachRes.json();
       if (!attachRes.ok || attachData.error) {
-        panelError = attachData.error || 'Failed to attach tag to item';
+        createTagError = attachData.error || 'Failed to attach tag to item';
         return;
       }
       panelItem = { ...panelItem, item_tags: [...panelItem.item_tags, { tag_id: data.tag.id, tags: data.tag }] };
@@ -287,18 +307,23 @@
   async function bulkSetActive(val: boolean) {
     bulkWorking = true;
     bulkError = '';
-    await Promise.all(
+    const results = await Promise.all(
       [...selectedIds].map(id =>
-        fetch(`/api/dev/items/${id}`, {
+        devFetch(`/api/dev/items/${id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ is_active: val }),
         })
       )
     );
-    items = items.map(i => selectedIds.has(i.id) ? { ...i, is_active: val } : i);
+    const failed = results.filter(r => !r.ok);
+    if (failed.length > 0) {
+      bulkError = `${failed.length} item(s) failed to update.`;
+    } else {
+      items = items.map(i => selectedIds.has(i.id) ? { ...i, is_active: val } : i);
+      clearSelection();
+    }
     bulkWorking = false;
-    clearSelection();
   }
 
   async function bulkAddTag() {
@@ -311,15 +336,21 @@
       const item = items.find(i => i.id === id);
       return item && !item.item_tags.some(t => t.tag_id === bulkTagId);
     });
-    await Promise.all(
+    const results = await Promise.all(
       targets.map(id =>
-        fetch(`/api/dev/items/${id}/tags`, {
+        devFetch(`/api/dev/items/${id}/tags`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ tag_id: bulkTagId }),
         })
       )
     );
+    const failed = results.filter(r => !r.ok);
+    if (failed.length > 0) {
+      bulkError = `${failed.length} item(s) failed to tag.`;
+      bulkWorking = false;
+      return;
+    }
     items = items.map(i =>
       targets.includes(i.id)
         ? { ...i, item_tags: [...i.item_tags, { tag_id: bulkTagId }] }
@@ -333,15 +364,20 @@
   async function bulkDelete() {
     bulkWorking = true;
     bulkError = '';
-    await Promise.all(
+    const results = await Promise.all(
       [...selectedIds].map(id =>
-        fetch(`/api/dev/items/${id}`, { method: 'DELETE' })
+        devFetch(`/api/dev/items/${id}`, { method: 'DELETE' })
       )
     );
-    items = items.filter(i => !selectedIds.has(i.id));
+    const failed = results.filter(r => !r.ok);
+    if (failed.length > 0) {
+      bulkError = `${failed.length} item(s) failed to delete.`;
+    } else {
+      items = items.filter(i => !selectedIds.has(i.id));
+      clearSelection();
+      confirmBulkDelete = false;
+    }
     bulkWorking = false;
-    clearSelection();
-    confirmBulkDelete = false;
   }
 
   function slugify(s: string) {
@@ -417,7 +453,7 @@
     addWorking = true;
     addError = '';
 
-    const res = await fetch('/api/dev/items', {
+    const res = await devFetch('/api/dev/items', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -439,7 +475,7 @@
     if (!addUnivName.trim() || !addUnivSlug.trim()) { addUnivError = 'Name and slug are required'; return; }
     addUnivWorking = true;
     addUnivError = '';
-    const res = await fetch('/api/dev/universes', {
+    const res = await devFetch('/api/dev/universes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: addUnivName.trim(), slug: addUnivSlug.trim() }),
@@ -455,7 +491,7 @@
     if (!newTagName.trim()) { newTagError = 'Name is required'; return; }
     newTagWorking = true;
     newTagError = '';
-    const res = await fetch('/api/dev/tags', {
+    const res = await devFetch('/api/dev/tags', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -473,7 +509,7 @@
   }
 
   async function deleteTag(tagId: string) {
-    const res = await fetch(`/api/dev/tags/${tagId}`, { method: 'DELETE' });
+    const res = await devFetch(`/api/dev/tags/${tagId}`, { method: 'DELETE' });
     const data = await res.json();
     if (data.error) { newTagError = data.error; return; }
     allTags = allTags.filter(t => t.id !== tagId);
@@ -490,6 +526,28 @@
       · <strong>{totalVotes.toLocaleString()}</strong> total votes cast
     {/if}
   </p>
+
+  <div class="token-bar">
+    <label for="admin-token">🔑 Admin token</label>
+    <input
+      id="admin-token"
+      type="password"
+      placeholder="Enter DEV_ADMIN_TOKEN…"
+      bind:value={adminToken}
+      oninput={() => {
+        try {
+          localStorage.setItem('devAdminToken', adminToken);
+          tokenStorageWarning = '';
+        } catch {
+          tokenStorageWarning = 'Token cannot be saved (storage unavailable).';
+        }
+      }}
+    />
+    <button class="btn-reload" onclick={load}>Reload</button>
+    {#if tokenStorageWarning}
+      <span class="token-warning">⚠ {tokenStorageWarning}</span>
+    {/if}
+  </div>
 
   <div class="controls">
     <select bind:value={selectedUniverse} onchange={onUniverseChange}>
@@ -910,6 +968,41 @@
 
   h1 { font-size: 2rem; margin: 0.5rem 0 0.25rem; }
   .subtitle { color: #888; font-size: 0.9rem; margin-bottom: 1.5rem; }
+
+  .token-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    padding: 0.5rem 0.75rem;
+    background: #fffbeb;
+    border: 1.5px solid #f59e0b;
+    border-radius: 8px;
+    font-size: 0.9rem;
+  }
+  .token-bar label { color: #92400e; white-space: nowrap; }
+  .token-bar input[type="password"] {
+    flex: 1;
+    max-width: 320px;
+    padding: 0.375rem 0.625rem;
+    border: 1.5px solid #d97706;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    outline: none;
+    background: #fff;
+  }
+  .token-bar input[type="password"]:focus { border-color: #b45309; }
+  .btn-reload {
+    padding: 0.375rem 0.75rem;
+    background: #f59e0b;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  .btn-reload:hover { background: #d97706; }
+  .token-warning { color: #b45309; font-size: 0.82rem; }
 
   .controls {
     display: flex;
