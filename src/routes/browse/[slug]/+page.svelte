@@ -22,7 +22,7 @@
   );
 
   let wikiUrl = $derived(
-    item ? `https://minecraft.wiki/w/${item.name.replaceAll(' ', '_')}` : '#'
+    item ? `https://minecraft.wiki/w/${encodeURIComponent(item.name.replaceAll(' ', '_'))}` : '#'
   );
 
   onMount(async () => {
