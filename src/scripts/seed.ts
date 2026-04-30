@@ -4,8 +4,8 @@ import type { Database } from '../lib/database.types.js';
 
 // Service role key bypasses RLS — safe for server-side seed scripts only, never expose in frontend
 const supabase = createClient<Database>(
-  process.env.PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.PUBLIC_SUPABASE_URL_PROD!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY_PROD!
 );
 
 const BLOCKS = [

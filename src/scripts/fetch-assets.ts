@@ -3,8 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from '../lib/database.types.js';
 
 const supabase = createClient<Database>(
-  process.env.PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.PUBLIC_SUPABASE_URL_PROD!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY_PROD!
 );
 
 const BUCKET = 'assets';
@@ -67,7 +67,7 @@ async function resolvePageImages(pageTitles: string[]): Promise<Map<string, stri
 }
 
 async function getAlreadyDoneSlugs(universeId: string, categoryId: string): Promise<Set<string>> {
-  const supabaseUrlBase = process.env.PUBLIC_SUPABASE_URL!.replace('https://', '');
+  const supabaseUrlBase = process.env.PUBLIC_SUPABASE_URL_PROD!.replace('https://', '');
   const { data } = await supabase.from('items').select('slug, image_url').eq('universe_id', universeId).eq('category_id', categoryId);
   const done = new Set<string>();
   for (const item of data ?? []) { if (item.image_url?.includes(supabaseUrlBase)) done.add(item.slug); }
