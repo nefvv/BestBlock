@@ -41,6 +41,14 @@
   let creatingTag = $state(false);
   let createTagError = $state('');
 
+  // Multi-select state
+  let selectMode = $state(false);
+  let selectedIds = $state(new Set<string>());
+  let bulkTagId = $state('');
+  let bulkWorking = $state(false);
+  let bulkError = $state('');
+  let confirmBulkDelete = $state(false);
+
   async function load() {
     loading = true;
     error = '';
@@ -189,6 +197,90 @@
       ? allTags.filter(t => !panelItem!.item_tags.some(it => it.tag_id === t.id))
       : allTags
   );
+
+  function toggleSelectMode() {
+    selectMode = !selectMode;
+    selectedIds = new Set();
+    bulkError = '';
+    confirmBulkDelete = false;
+    if (selectMode) closePanel();
+  }
+
+  function toggleSelect(id: string) {
+    const next = new Set(selectedIds);
+    next.has(id) ? next.delete(id) : next.add(id);
+    selectedIds = next;
+  }
+
+  function selectAll() {
+    selectedIds = new Set(filtered.map(i => i.id));
+  }
+
+  function clearSelection() {
+    selectedIds = new Set();
+    confirmBulkDelete = false;
+    bulkError = '';
+  }
+
+  async function bulkSetActive(val: boolean) {
+    bulkWorking = true;
+    bulkError = '';
+    await Promise.all(
+      [...selectedIds].map(id =>
+        fetch(`/api/dev/items/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_active: val }),
+        })
+      )
+    );
+    items = items.map(i => selectedIds.has(i.id) ? { ...i, is_active: val } : i);
+    bulkWorking = false;
+    clearSelection();
+  }
+
+  async function bulkAddTag() {
+    if (!bulkTagId) return;
+    bulkWorking = true;
+    bulkError = '';
+    const ids = [...selectedIds];
+    // Only add to items that don't already have the tag
+    const targets = ids.filter(id => {
+      const item = items.find(i => i.id === id);
+      return item && !item.item_tags.some(t => t.tag_id === bulkTagId);
+    });
+    await Promise.all(
+      targets.map(id =>
+        fetch(`/api/dev/items/${id}/tags`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tag_id: bulkTagId }),
+        })
+      )
+    );
+    items = items.map(i =>
+      targets.includes(i.id)
+        ? { ...i, item_tags: [...i.item_tags, { tag_id: bulkTagId }] }
+        : i
+    );
+    bulkTagId = '';
+    bulkWorking = false;
+    clearSelection();
+  }
+
+  async function bulkDelete() {
+    bulkWorking = true;
+    bulkError = '';
+    await Promise.all(
+      [...selectedIds].map(id =>
+        fetch(`/api/dev/items/${id}`, { method: 'DELETE' })
+      )
+    );
+    items = items.filter(i => !selectedIds.has(i.id));
+    bulkWorking = false;
+    clearSelection();
+    confirmBulkDelete = false;
+  }
 </script>
 
 <main>
@@ -224,6 +316,9 @@
     {#if !loading}
       <span class="count">{filtered.length} item{filtered.length === 1 ? '' : 's'}</span>
     {/if}
+    <button class="btn-select" class:active={selectMode} onclick={toggleSelectMode}>
+      {selectMode ? '✕ Cancel' : '☑ Select'}
+    </button>
   </div>
 
   {#if loading}
@@ -243,7 +338,15 @@
   {:else}
     <div class="grid">
       {#each filtered as item (item.id)}
-        <button class="card" class:inactive={!item.is_active} onclick={() => openPanel(item)}>
+        <button
+          class="card"
+          class:inactive={!item.is_active}
+          class:selected={selectedIds.has(item.id)}
+          onclick={() => selectMode ? toggleSelect(item.id) : openPanel(item)}
+        >
+          {#if selectMode}
+            <span class="check-indicator">{selectedIds.has(item.id) ? '✓' : ''}</span>
+          {/if}
           <div class="img-wrap">
             {#if item.image_url}
               <img src={item.image_url} alt={item.name} loading="lazy" />
@@ -262,6 +365,51 @@
     </div>
   {/if}
 </main>
+
+<!-- Bulk action bar -->
+{#if selectMode}
+  <div class="bulk-bar">
+    <span class="bulk-count">
+      {selectedIds.size} selected
+    </span>
+    <button class="bulk-link" onclick={selectAll} disabled={selectedIds.size === filtered.length}>
+      Select all ({filtered.length})
+    </button>
+    <button class="bulk-link" onclick={clearSelection} disabled={selectedIds.size === 0}>
+      Clear
+    </button>
+    <div class="bulk-divider"></div>
+    <button class="bulk-btn green" onclick={() => bulkSetActive(true)} disabled={bulkWorking || selectedIds.size === 0}>
+      Activate
+    </button>
+    <button class="bulk-btn gray" onclick={() => bulkSetActive(false)} disabled={bulkWorking || selectedIds.size === 0}>
+      Deactivate
+    </button>
+    {#if allTags.length > 0}
+      <div class="bulk-tag-row">
+        <select bind:value={bulkTagId} disabled={bulkWorking || selectedIds.size === 0}>
+          <option value="">Add tag…</option>
+          {#each allTags as t}
+            <option value={t.id}>{t.tag_group ? `${t.tag_group}: ` : ''}{t.name}</option>
+          {/each}
+        </select>
+        <button class="bulk-btn green" onclick={bulkAddTag} disabled={bulkWorking || !bulkTagId || selectedIds.size === 0}>
+          Add
+        </button>
+      </div>
+    {/if}
+    {#if confirmBulkDelete}
+      <span class="bulk-confirm-text">Delete {selectedIds.size} item{selectedIds.size === 1 ? '' : 's'}?</span>
+      <button class="bulk-btn red" onclick={bulkDelete} disabled={bulkWorking}>Yes, delete</button>
+      <button class="bulk-btn gray" onclick={() => confirmBulkDelete = false}>Cancel</button>
+    {:else}
+      <button class="bulk-btn red" onclick={() => confirmBulkDelete = true} disabled={bulkWorking || selectedIds.size === 0}>
+        Delete
+      </button>
+    {/if}
+    {#if bulkError}<span class="bulk-error">{bulkError}</span>{/if}
+  </div>
+{/if}
 
 <!-- Detail panel -->
 {#if panelLoading || panelItem || panelError}
@@ -420,6 +568,16 @@
   input[type="search"]:focus, input[type="text"]:focus { border-color: #4caf50; }
 
   .count { color: #999; font-size: 0.85rem; }
+
+  .btn-select {
+    padding: 0.45rem 1rem;
+    border: 1.5px solid #ddd; border-radius: 8px;
+    background: #fff; color: #555; font-size: 0.88rem;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s;
+    font-family: inherit;
+  }
+  .btn-select:hover { border-color: #4caf50; color: #2e7d32; }
+  .btn-select.active { background: #f0faf0; border-color: #4caf50; color: #2e7d32; font-weight: 600; }
   .empty { color: #999; margin-top: 3rem; text-align: center; }
   .error { color: #c0392b; margin-top: 2rem; }
   .error.small { margin: 0; font-size: 0.8rem; }
@@ -456,6 +614,14 @@
     box-shadow: 0 4px 12px rgba(0,0,0,0.08);
   }
   .card.inactive { opacity: 0.45; border-style: dashed; }
+  .card.selected { border-color: #4caf50; background: #f0faf0; box-shadow: 0 0 0 2px #4caf5055; }
+
+  .check-indicator {
+    position: absolute; top: 4px; left: 6px;
+    font-size: 0.75rem; color: #2e7d32; font-weight: 700;
+    width: 16px; height: 16px;
+    display: flex; align-items: center; justify-content: center;
+  }
 
   .inactive-badge {
     position: absolute;
@@ -598,6 +764,42 @@
 
   .confirm-text { font-size: 0.85rem; color: #555; margin: 0; }
   .confirm-row { display: flex; gap: 0.5rem; }
+
+  .bulk-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #1e1e1e; color: #fff;
+    display: flex; align-items: center; gap: 0.6rem;
+    padding: 0.75rem 1.5rem;
+    z-index: 130; flex-wrap: wrap;
+    box-shadow: 0 -2px 16px rgba(0,0,0,0.25);
+  }
+  .bulk-count { font-weight: 700; font-size: 0.9rem; color: #fff; white-space: nowrap; }
+  .bulk-link {
+    background: none; border: none; color: #a3e635;
+    font-size: 0.82rem; cursor: pointer; padding: 0;
+    text-decoration: underline; white-space: nowrap;
+  }
+  .bulk-link:disabled { opacity: 0.35; cursor: default; }
+  .bulk-divider { flex: 1; }
+  .bulk-tag-row { display: flex; gap: 0.4rem; align-items: center; }
+  .bulk-tag-row select {
+    font-size: 0.82rem; padding: 0.3rem 0.5rem;
+    border-radius: 6px; border: none; background: #333; color: #fff;
+  }
+  .bulk-btn {
+    padding: 0.35rem 0.85rem; border-radius: 6px; border: none;
+    font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    transition: opacity 0.15s; white-space: nowrap;
+  }
+  .bulk-btn:disabled { opacity: 0.35; cursor: default; }
+  .bulk-btn.green { background: #4caf50; color: #fff; }
+  .bulk-btn.green:hover:not(:disabled) { background: #43a047; }
+  .bulk-btn.gray { background: #444; color: #eee; }
+  .bulk-btn.gray:hover:not(:disabled) { background: #555; }
+  .bulk-btn.red { background: #ef4444; color: #fff; }
+  .bulk-btn.red:hover:not(:disabled) { background: #dc2626; }
+  .bulk-confirm-text { font-size: 0.82rem; color: #fca5a5; white-space: nowrap; }
+  .bulk-error { color: #fca5a5; font-size: 0.8rem; }
 
   .panel-skel { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; margin-top: 1rem; }
   .ps-img {
