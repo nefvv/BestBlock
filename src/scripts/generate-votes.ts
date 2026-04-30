@@ -3,8 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from '../lib/database.types.js';
 
 const supabase = createClient<Database>(
-  process.env.PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.PUBLIC_SUPABASE_URL_PROD!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY_PROD!
 );
 
 const VOTES_PER_ITEM = 15; // ensures every item exceeds the 10-vote minimum
