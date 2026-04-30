@@ -150,16 +150,19 @@ export type Database = {
         Row: {
           id: string
           name: string
+          tag_group: string | null
           universe_id: string | null
         }
         Insert: {
           id?: string
           name: string
+          tag_group?: string | null
           universe_id?: string | null
         }
         Update: {
           id?: string
           name?: string
+          tag_group?: string | null
           universe_id?: string | null
         }
         Relationships: [
