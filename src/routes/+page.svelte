@@ -157,15 +157,17 @@
     </div>
   {/if}
 
-  <div class="leaderboard-wrap">
-    {#if leaderboardUnlocked}
-      <a href="/leaderboard" class="leaderboard-link unlocked">View Leaderboard →</a>
-    {:else}
-      <span class="leaderboard-link locked">
-        View Leaderboard →
-        <span class="tooltip">Vote {votesLeft} more time{votesLeft === 1 ? '' : 's'} to unlock</span>
-      </span>
-    {/if}
+  <div class="nav-links">
+    <div class="leaderboard-wrap">
+      {#if leaderboardUnlocked}
+        <a href="/leaderboard" class="leaderboard-link unlocked">View Leaderboard →</a>
+      {:else}
+        <span class="leaderboard-link locked">
+          View Leaderboard →
+          <span class="tooltip">Vote {votesLeft} more time{votesLeft === 1 ? '' : 's'} to unlock</span>
+        </span>
+      {/if}
+    </div>
   </div>
 </main>
 
@@ -260,8 +262,16 @@
     color: #999;
   }
 
-  .leaderboard-wrap {
+  .nav-links {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1.5rem;
     margin-top: 2rem;
+    flex-wrap: wrap;
+  }
+
+  .leaderboard-wrap {
     display: flex;
     justify-content: center;
   }
