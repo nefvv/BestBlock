@@ -196,7 +196,8 @@
     });
     const data = await res.json();
     if (data.error) { panelError = data.error; return; }
-    const tag = allTags.find(t => t.id === newTagId)!;
+    const tag = allTags.find(t => t.id === newTagId);
+    if (!tag) { panelError = 'Selected tag could not be found.'; return; }
     panelItem = { ...panelItem, item_tags: [...panelItem.item_tags, { tag_id: newTagId, tags: tag }] };
     newTagId = '';
   }
