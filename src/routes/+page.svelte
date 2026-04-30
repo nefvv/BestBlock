@@ -13,7 +13,6 @@
   let current = $derived(queue[0] ?? null);
   let left = $derived(current?.left ?? null);
   let right = $derived(current?.right ?? null);
-  let loading = $derived(initialLoading);
 
   async function preloadImages(matchup: Matchup): Promise<void> {
     const urls = [matchup.left.image_url, matchup.right.image_url].filter(Boolean) as string[];
@@ -60,10 +59,14 @@
     }
   }
 
+  let transitioning = $state(false);
+
+  let loading = $derived(initialLoading || transitioning);
+
   async function vote(winner: Item, loser: Item) {
-    // Clear any previous error and advance to next matchup
+    if (transitioning) return;
+    transitioning = true;
     loadError = '';
-    queue = queue.slice(1);
 
     // Fire vote in background — don't await
     fetch('/api/vote', {
@@ -72,16 +75,20 @@
       body: JSON.stringify({ winner_id: winner.id, loser_id: loser.id }),
     }).catch(e => console.error('[vote] failed:', e));
 
+    // Small delay so the skeleton is visible
+    await new Promise(r => setTimeout(r, 150));
+
+    queue = queue.slice(1);
+
     if (queue.length === 0) {
-      // Queue ran dry — await refill before deciding whether to show an error
+      // Queue empty — stay in skeleton state until refilled
       await fillQueue();
-      if (queue.length === 0) {
-        loadError = 'Could not load next matchup';
-      }
+      if (queue.length === 0) loadError = 'Could not load next matchup';
     } else {
-      // Queue still has items — refill in background
       fillQueue();
     }
+
+    transitioning = false;
   }
 
   async function retry() {
