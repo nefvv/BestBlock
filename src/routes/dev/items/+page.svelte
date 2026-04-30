@@ -220,11 +220,16 @@
     if (data.error) { createTagError = data.error; return; }
     allTags = [...allTags, data.tag];
     if (panelItem) {
-      await fetch(`/api/dev/items/${panelItem.id}/tags`, {
+      const attachRes = await fetch(`/api/dev/items/${panelItem.id}/tags`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tag_id: data.tag.id }),
       });
+      const attachData = await attachRes.json();
+      if (!attachRes.ok || attachData.error) {
+        panelError = attachData.error || 'Failed to attach tag to item';
+        return;
+      }
       panelItem = { ...panelItem, item_tags: [...panelItem.item_tags, { tag_id: data.tag.id, tags: data.tag }] };
     }
     createTagName = '';
