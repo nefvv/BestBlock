@@ -73,33 +73,39 @@
     transitioning = true;
     loadError = '';
 
-    // Fire vote in background — don't await
-    fetch('/api/vote', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ winner_id: winner.id, loser_id: loser.id }),
-    }).catch(e => console.error('[vote] failed:', e));
+    try {
+      // Fire vote in background — don't await
+      fetch('/api/vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ winner_id: winner.id, loser_id: loser.id }),
+      }).catch(e => console.error('[vote] failed:', e));
 
-    // Track vote count locally for leaderboard gating
-    const prev = parseInt(localStorage.getItem('vote_count') ?? '0', 10);
-    const next = prev + 1;
-    localStorage.setItem('vote_count', String(next));
-    voteCount = next;
+      // Track vote count locally for leaderboard gating
+      try {
+        const prev = parseInt(localStorage.getItem('vote_count') ?? '0', 10);
+        const next = prev + 1;
+        localStorage.setItem('vote_count', String(next));
+        voteCount = next;
+      } catch {
+        voteCount += 1;
+      }
 
-    // Small delay so the skeleton is visible
-    await new Promise(r => setTimeout(r, 150));
+      // Small delay so the skeleton is visible
+      await new Promise(r => setTimeout(r, 150));
 
-    queue = queue.slice(1);
+      queue = queue.slice(1);
 
-    if (queue.length === 0) {
-      // Queue empty — stay in skeleton state until refilled
-      await fillQueue();
-      if (queue.length === 0) loadError = 'Could not load next matchup';
-    } else {
-      fillQueue();
+      if (queue.length === 0) {
+        // Queue empty — stay in skeleton state until refilled
+        await fillQueue();
+        if (queue.length === 0) loadError = 'Could not load next matchup';
+      } else {
+        fillQueue();
+      }
+    } finally {
+      transitioning = false;
     }
-
-    transitioning = false;
   }
 
   async function retry() {
@@ -111,7 +117,11 @@
   }
 
   onMount(async () => {
-    voteCount = parseInt(localStorage.getItem('vote_count') ?? '0', 10);
+    try {
+      voteCount = parseInt(localStorage.getItem('vote_count') ?? '0', 10);
+    } catch {
+      voteCount = 0;
+    }
     await fillQueue();
     loadError = queue.length === 0 ? 'Could not load matchup' : '';
     initialLoading = false;

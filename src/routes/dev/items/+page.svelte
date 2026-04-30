@@ -105,17 +105,22 @@
     error = '';
     const params = new URLSearchParams();
     if (selectedUniverse) params.set('universe', selectedUniverse);
-    const [itemsRes, tagsRes] = await Promise.all([
-      devFetch(`/api/dev/items?${params}`),
-      devFetch('/api/dev/tags')
-    ]);
-    const itemsData = await itemsRes.json();
-    const tagsData = await tagsRes.json();
-    if (itemsData.error) { error = itemsData.error; loading = false; return; }
-    universes = itemsData.universes;
-    items = itemsData.items;
-    totalVotes = itemsData.totalVotes ?? null;
-    allTags = tagsData.tags ?? [];
+    try {
+      const [itemsRes, tagsRes] = await Promise.all([
+        devFetch(`/api/dev/items?${params}`),
+        devFetch('/api/dev/tags')
+      ]);
+      const itemsData = await itemsRes.json();
+      if (!itemsRes.ok || itemsData.error) { error = itemsData.error ?? 'Failed to load items'; loading = false; return; }
+      const tagsData = await tagsRes.json();
+      if (!tagsRes.ok || tagsData.error) { error = tagsData.error ?? 'Failed to load tags'; loading = false; return; }
+      universes = itemsData.universes;
+      items = itemsData.items;
+      totalVotes = itemsData.totalVotes ?? null;
+      allTags = tagsData.tags ?? [];
+    } catch (e) {
+      error = 'Network error loading data';
+    }
     loading = false;
   }
 

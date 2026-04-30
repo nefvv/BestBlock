@@ -62,9 +62,12 @@ export const POST: RequestHandler = async ({ request }) => {
   }
 
   if (tag_ids?.length) {
-    await supabaseAdmin
+    const { error: tagInsertError } = await supabaseAdmin
       .from('item_tags')
       .insert(tag_ids.map((tag_id: string) => ({ item_id: item.id, tag_id })));
+    if (tagInsertError) {
+      return json({ error: `Item created but tags could not be attached: ${tagInsertError.message}` }, { status: 207 });
+    }
   }
 
   const finalItem = { ...item, item_tags: (tag_ids ?? []).map((tag_id: string) => ({ tag_id })) };
