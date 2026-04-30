@@ -3,6 +3,8 @@
 	import { page } from '$app/stores';
 
 	let { children } = $props();
+
+	const currentYear = new Date().getFullYear();
 </script>
 
 <svelte:head>
@@ -66,7 +68,7 @@
 			</a>
 		</div>
 	</div>
-	<p class="footer-copy">© {new Date().getFullYear()} nefv · Built with SvelteKit</p>
+	<p class="footer-copy">© {currentYear} nefv · Built with SvelteKit</p>
 </footer>
 
 <style>
