@@ -17,12 +17,18 @@ export const GET: RequestHandler = async ({ url }) => {
     return json({ error: 'Universe not found' }, { status: 404 });
   }
 
-  const { data: items, error } = await supabase
-    .from('items')
-    .select('id, name, image_url, wins, appearances')
-    .eq('universe_id', universe.id)
-    .eq('is_active', true)
-    .gte('appearances', MIN_APPEARANCES);
+  const [{ data: items, error }, { data: allItems }] = await Promise.all([
+    supabase
+      .from('items')
+      .select('id, name, image_url, wins, appearances')
+      .eq('universe_id', universe.id)
+      .eq('is_active', true)
+      .gte('appearances', MIN_APPEARANCES),
+    supabase
+      .from('items')
+      .select('wins')
+      .eq('universe_id', universe.id),
+  ]);
 
   if (error) {
     return json({ error: error.message }, { status: 500 });
@@ -35,7 +41,7 @@ export const GET: RequestHandler = async ({ url }) => {
     }))
     .sort((a, b) => b.win_rate - a.win_rate);
 
-  const totalVotes = (items ?? []).reduce((sum, i) => sum + i.wins, 0);
+  const totalVotes = (allItems ?? []).reduce((sum, i) => sum + i.wins, 0);
 
   return json({ items: ranked, totalVotes });
 };
