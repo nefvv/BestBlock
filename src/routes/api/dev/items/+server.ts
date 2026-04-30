@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { supabase } from '$lib/supabase';
+import { supabaseAdmin } from '$lib/server/supabase-admin';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ url }) => {
@@ -29,4 +30,35 @@ export const GET: RequestHandler = async ({ url }) => {
   const totalVotes = (items ?? []).reduce((sum: number, i: { wins: number }) => sum + i.wins, 0);
 
   return json({ universes, items, totalVotes });
+};
+
+export const POST: RequestHandler = async ({ request }) => {
+  const body = await request.json();
+  const { name, slug, universe_id, image_url, tag_ids } = body;
+
+  if (!name?.trim() || !slug?.trim()) {
+    return json({ error: 'name and slug are required' }, { status: 400 });
+  }
+
+  const { data: item, error } = await supabaseAdmin
+    .from('items')
+    .insert({
+      name: name.trim(),
+      slug: slug.trim(),
+      universe_id: universe_id || null,
+      image_url: image_url?.trim() || null,
+    })
+    .select('id, name, slug, image_url, wins, appearances, is_active, universe_id, universes(name, slug), categories(name, slug)')
+    .single();
+
+  if (error) return json({ error: error.message }, { status: 500 });
+
+  if (tag_ids?.length) {
+    await supabaseAdmin
+      .from('item_tags')
+      .insert(tag_ids.map((tag_id: string) => ({ item_id: item.id, tag_id })));
+  }
+
+  const finalItem = { ...item, item_tags: (tag_ids ?? []).map((tag_id: string) => ({ tag_id })) };
+  return json({ item: finalItem }, { status: 201 });
 };

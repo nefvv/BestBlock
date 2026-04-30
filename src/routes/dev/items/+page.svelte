@@ -4,7 +4,7 @@
   import { page } from '$app/stores';
 
   type Universe = { id: string; name: string; slug: string };
-  type Tag = { id: string; name: string; tag_group: string | null };
+  type Tag = { id: string; name: string; tag_group: string | null; universe_id: string | null };
   type ItemTag = { tag_id: string; tags: Tag };
   type Item = {
     id: string;
@@ -49,6 +49,36 @@
   let bulkError = $state('');
   let confirmBulkDelete = $state(false);
 
+  // Add mode state
+  let addMode = $state(false);
+  let addName = $state('');
+  let addSlug = $state('');
+  let addSlugManual = $state(false);
+  let addImageUrl = $state('');
+  let addTagIds = $state(new Set<string>());
+  let addWorking = $state(false);
+  let addError = $state('');
+
+  // Add universe state
+  let addUnivMode = $state(false);
+  let addUnivName = $state('');
+  let addUnivSlug = $state('');
+  let addUnivSlugManual = $state(false);
+  let addUnivWorking = $state(false);
+  let addUnivError = $state('');
+
+  // Derived: universe id for the currently selected universe filter
+  let currentUniverseId = $derived(
+    universes.find(u => u.slug === selectedUniverse)?.id ?? null
+  );
+
+  // Tags for the current universe (used in add item panel)
+  let addPanelTags = $derived(
+    currentUniverseId
+      ? allTags.filter(t => t.universe_id === currentUniverseId)
+      : []
+  );
+
   async function load() {
     loading = true;
     error = '';
@@ -56,7 +86,7 @@
     if (selectedUniverse) params.set('universe', selectedUniverse);
     const [itemsRes, tagsRes] = await Promise.all([
       fetch(`/api/dev/items?${params}`),
-      fetch(`/api/dev/tags${selectedUniverse ? `?universe=${selectedUniverse}` : ''}`)
+      fetch('/api/dev/tags')
     ]);
     const itemsData = await itemsRes.json();
     const tagsData = await tagsRes.json();
@@ -198,6 +228,16 @@
       : allTags
   );
 
+  // Tags scoped to the selected universe for the page filter dropdown
+  let pageFilterTags = $derived(
+    selectedUniverse
+      ? allTags.filter(t => {
+          const u = universes.find(u => u.slug === selectedUniverse);
+          return u ? t.universe_id === u.id : true;
+        })
+      : allTags
+  );
+
   function toggleSelectMode() {
     selectMode = !selectMode;
     selectedIds = new Set();
@@ -281,6 +321,94 @@
     clearSelection();
     confirmBulkDelete = false;
   }
+
+  function slugify(s: string) {
+    return s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  }
+
+  $effect(() => { if (!addSlugManual) addSlug = slugify(addName); });
+  $effect(() => { if (!addUnivSlugManual) addUnivSlug = slugify(addUnivName); });
+
+  function openAdd() {
+    closePanel();
+    selectMode = false;
+    selectedIds = new Set();
+    addUnivMode = false;
+    addMode = true;
+    addName = '';
+    addSlug = '';
+    addSlugManual = false;
+    addImageUrl = '';
+    addTagIds = new Set();
+    addError = '';
+  }
+
+  function closeAdd() {
+    addMode = false;
+    addError = '';
+  }
+
+  function openAddUniverse() {
+    closePanel();
+    closeAdd();
+    selectMode = false;
+    selectedIds = new Set();
+    addUnivMode = true;
+    addUnivName = '';
+    addUnivSlug = '';
+    addUnivSlugManual = false;
+    addUnivError = '';
+  }
+
+  function closeAddUniverse() {
+    addUnivMode = false;
+    addUnivError = '';
+  }
+
+  function toggleAddTag(id: string) {
+    const next = new Set(addTagIds);
+    next.has(id) ? next.delete(id) : next.add(id);
+    addTagIds = next;
+  }
+
+  async function createItem() {
+    if (!addName.trim() || !addSlug.trim()) { addError = 'Name and slug are required'; return; }
+    addWorking = true;
+    addError = '';
+
+    const res = await fetch('/api/dev/items', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: addName.trim(),
+        slug: addSlug.trim(),
+        universe_id: currentUniverseId ?? null,
+        image_url: addImageUrl.trim() || null,
+        tag_ids: [...addTagIds],
+      }),
+    });
+    const data = await res.json();
+    if (data.error) { addError = data.error; addWorking = false; return; }
+    items = [data.item, ...items];
+    addWorking = false;
+    closeAdd();
+  }
+
+  async function createUniverse() {
+    if (!addUnivName.trim() || !addUnivSlug.trim()) { addUnivError = 'Name and slug are required'; return; }
+    addUnivWorking = true;
+    addUnivError = '';
+    const res = await fetch('/api/dev/universes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: addUnivName.trim(), slug: addUnivSlug.trim() }),
+    });
+    const data = await res.json();
+    if (data.error) { addUnivError = data.error; addUnivWorking = false; return; }
+    universes = [...universes, data.universe];
+    addUnivWorking = false;
+    closeAddUniverse();
+  }
 </script>
 
 <main>
@@ -305,10 +433,10 @@
       placeholder="Search by name or slug…"
       bind:value={search}
     />
-    {#if allTags.length > 0}
+    {#if pageFilterTags.length > 0}
       <select bind:value={selectedTagId}>
         <option value="">All tags</option>
-        {#each allTags as t}
+        {#each pageFilterTags as t}
           <option value={t.id}>{t.tag_group ? `${t.tag_group}: ` : ''}{t.name}</option>
         {/each}
       </select>
@@ -319,6 +447,8 @@
     <button class="btn-select" class:active={selectMode} onclick={toggleSelectMode}>
       {selectMode ? '✕ Cancel' : '☑ Select'}
     </button>
+    <button class="btn-add-item" onclick={openAdd} style="margin-left: auto">+ Add item</button>
+    <button class="btn-add-univ" onclick={openAddUniverse}>+ New Universe</button>
   </div>
 
   {#if loading}
@@ -409,6 +539,112 @@
     {/if}
     {#if bulkError}<span class="bulk-error">{bulkError}</span>{/if}
   </div>
+{/if}
+
+<!-- Add item panel -->
+{#if addMode}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div class="overlay" onclick={closeAdd}></div>
+  <aside class="panel">
+    <button class="panel-close" onclick={closeAdd}>✕</button>
+    <h2>Add item</h2>
+    {#if selectedUniverse}
+      <p class="panel-meta">Universe: <strong>{universes.find(u => u.slug === selectedUniverse)?.name}</strong></p>
+    {:else}
+      <p class="tags-disabled-note" style="margin:0">No universe selected — item will have no universe.</p>
+    {/if}
+
+    <label class="field-label">
+      Name *
+      <input type="text" placeholder="e.g. Diamond Ore" bind:value={addName} />
+    </label>
+
+    <label class="field-label">
+      Slug *
+      <div class="slug-row">
+        <input
+          type="text"
+          placeholder="e.g. diamond_ore"
+          bind:value={addSlug}
+          oninput={() => (addSlugManual = true)}
+        />
+        {#if addSlugManual}
+          <button class="slug-reset" onclick={() => { addSlugManual = false; addSlug = slugify(addName); }}>Auto</button>
+        {/if}
+      </div>
+    </label>
+
+    <label class="field-label">
+      Image URL <span class="opt">(optional)</span>
+      <input type="url" placeholder="https://…" bind:value={addImageUrl} />
+    </label>
+
+    {#if addPanelTags.length > 0}
+      <div class="field-label">
+        Tags <span class="opt">(optional — click to toggle)</span>
+        <div class="tag-list" style="margin-top:0.35rem">
+          {#each addPanelTags as t (t.id)}
+            <button
+              class="tag-chip"
+              class:tag-selected={addTagIds.has(t.id)}
+              onclick={() => toggleAddTag(t.id)}
+            >
+              {#if t.tag_group}<em>{t.tag_group}:</em>{/if}
+              {t.name}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
+
+    {#if addError}<p class="error small">{addError}</p>{/if}
+
+    <div class="add-actions">
+      <button class="btn-add" onclick={createItem} disabled={addWorking || !addName.trim() || !addSlug.trim()}>
+        {addWorking ? 'Creating…' : 'Create item'}
+      </button>
+      <button class="btn-cancel" onclick={closeAdd}>Cancel</button>
+    </div>
+  </aside>
+{/if}
+
+<!-- Add universe panel -->
+{#if addUnivMode}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div class="overlay" onclick={closeAddUniverse}></div>
+  <aside class="panel">
+    <button class="panel-close" onclick={closeAddUniverse}>✕</button>
+    <h2>Add universe</h2>
+
+    <label class="field-label">
+      Name *
+      <input type="text" placeholder="e.g. Minecraft" bind:value={addUnivName} />
+    </label>
+
+    <label class="field-label">
+      Slug *
+      <div class="slug-row">
+        <input
+          type="text"
+          placeholder="e.g. minecraft"
+          bind:value={addUnivSlug}
+          oninput={() => (addUnivSlugManual = true)}
+        />
+        {#if addUnivSlugManual}
+          <button class="slug-reset" onclick={() => { addUnivSlugManual = false; addUnivSlug = slugify(addUnivName); }}>Auto</button>
+        {/if}
+      </div>
+    </label>
+
+    {#if addUnivError}<p class="error small">{addUnivError}</p>{/if}
+
+    <div class="add-actions">
+      <button class="btn-add" onclick={createUniverse} disabled={addUnivWorking || !addUnivName.trim() || !addUnivSlug.trim()}>
+        {addUnivWorking ? 'Creating…' : 'Create universe'}
+      </button>
+      <button class="btn-cancel" onclick={closeAddUniverse}>Cancel</button>
+    </div>
+  </aside>
 {/if}
 
 <!-- Detail panel -->
@@ -800,6 +1036,51 @@
   .bulk-btn.red:hover:not(:disabled) { background: #dc2626; }
   .bulk-confirm-text { font-size: 0.82rem; color: #fca5a5; white-space: nowrap; }
   .bulk-error { color: #fca5a5; font-size: 0.8rem; }
+
+  .btn-add-item {
+    padding: 0.45rem 1rem;
+    background: #4caf50; color: #fff; border: none;
+    border-radius: 8px; font-size: 0.88rem; font-weight: 600;
+    cursor: pointer; transition: background 0.15s; font-family: inherit;
+  }
+  .btn-add-item:hover { background: #43a047; }
+
+  .btn-add-univ {
+    padding: 0.45rem 1rem;
+    background: #fff; color: #555; border: 1.5px solid #ddd;
+    border-radius: 8px; font-size: 0.88rem; font-weight: 600;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s; font-family: inherit;
+  }
+  .btn-add-univ:hover { border-color: #4caf50; color: #2e7d32; }
+
+  .field-label {
+    display: flex; flex-direction: column; gap: 0.3rem;
+    font-size: 0.85rem; font-weight: 600; color: #444;
+  }
+  .field-label input[type="text"], .field-label input[type="url"], .field-label select {
+    font-size: 0.88rem; padding: 0.4rem 0.6rem;
+    border: 1.5px solid #ddd; border-radius: 7px;
+    outline: none; background: #fff; transition: border-color 0.15s; font-family: inherit;
+  }
+  .field-label input:focus, .field-label select:focus { border-color: #4caf50; }
+
+  .slug-row { display: flex; gap: 0.4rem; align-items: center; }
+  .slug-row input { flex: 1; }
+  .slug-reset {
+    padding: 0.3rem 0.6rem; font-size: 0.78rem;
+    border: 1px solid #ddd; border-radius: 6px;
+    background: #f5f5f5; color: #666; cursor: pointer; white-space: nowrap;
+  }
+  .slug-reset:hover { background: #e8e8e8; }
+
+  .opt { font-weight: 400; color: #aaa; font-size: 0.78rem; }
+
+  .tag-chip.tag-selected { background: #e8f5e9; border-color: #4caf50; color: #2e7d32; }
+  .tag-chip.tag-selected em { color: #66bb6a; }
+
+  .tags-disabled-note { font-size: 0.8rem; color: #aaa; margin: 0.25rem 0 0; font-weight: 400; }
+
+  .add-actions { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
 
   .panel-skel { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; margin-top: 1rem; }
   .ps-img {
