@@ -51,7 +51,12 @@ export const POST: RequestHandler = async ({ request }) => {
     .select('id, name, slug, image_url, wins, appearances, is_active, universe_id, universes(name, slug), categories(name, slug)')
     .single();
 
-  if (error) return json({ error: error.message }, { status: 500 });
+  if (error) {
+    if (error.code === '23505') {
+      return json({ error: 'An item with this name already exists in this universe.' }, { status: 409 });
+    }
+    return json({ error: error.message }, { status: 500 });
+  }
 
   if (tag_ids?.length) {
     await supabaseAdmin
