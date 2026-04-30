@@ -19,6 +19,9 @@
 		"assets:mobs": "tsx src/scripts/fetch-assets.ts -- --type=mob",
 		"migrate:to-dev": "tsx src/scripts/migrate-prod-to-dev.ts"
 	},
+	"engines": {
+		"node": ">=20"
+	},
 	"devDependencies": {
 		"@sveltejs/adapter-auto": "^7.0.1",
 		"@sveltejs/adapter-vercel": "^6.3.3",
