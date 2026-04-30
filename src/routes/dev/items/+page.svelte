@@ -67,6 +67,14 @@
   let addUnivWorking = $state(false);
   let addUnivError = $state('');
 
+  // Manage tags state
+  let tagsMode = $state(false);
+  let newTagName = $state('');
+  let newTagGroup = $state('');
+  let newTagWorking = $state(false);
+  let newTagError = $state('');
+  let confirmDeleteTagId = $state<string | null>(null);
+
   // Derived: universe id for the currently selected universe filter
   let currentUniverseId = $derived(
     universes.find(u => u.slug === selectedUniverse)?.id ?? null
@@ -224,7 +232,11 @@
 
   let availableTags = $derived(
     panelItem
-      ? allTags.filter(t => !panelItem!.item_tags.some(it => it.tag_id === t.id))
+      ? allTags.filter(t => {
+          const panelUniverseId = universes.find(u => u.slug === panelItem!.universes?.slug)?.id;
+          if (panelUniverseId && t.universe_id !== panelUniverseId) return false;
+          return !panelItem!.item_tags.some(it => it.tag_id === t.id);
+        })
       : allTags
   );
 
@@ -365,6 +377,25 @@
     addUnivError = '';
   }
 
+  function openTagsPanel() {
+    closePanel();
+    closeAdd();
+    closeAddUniverse();
+    selectMode = false;
+    selectedIds = new Set();
+    tagsMode = true;
+    newTagName = '';
+    newTagGroup = '';
+    newTagError = '';
+    confirmDeleteTagId = null;
+  }
+
+  function closeTagsPanel() {
+    tagsMode = false;
+    newTagError = '';
+    confirmDeleteTagId = null;
+  }
+
   function toggleAddTag(id: string) {
     const next = new Set(addTagIds);
     next.has(id) ? next.delete(id) : next.add(id);
@@ -409,6 +440,35 @@
     addUnivWorking = false;
     closeAddUniverse();
   }
+
+  async function createTag() {
+    if (!newTagName.trim()) { newTagError = 'Name is required'; return; }
+    newTagWorking = true;
+    newTagError = '';
+    const res = await fetch('/api/dev/tags', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: newTagName.trim(),
+        tag_group: newTagGroup.trim() || null,
+        universe_slug: selectedUniverse || null,
+      }),
+    });
+    const data = await res.json();
+    newTagWorking = false;
+    if (data.error) { newTagError = data.error; return; }
+    allTags = [...allTags, data.tag];
+    newTagName = '';
+    newTagGroup = '';
+  }
+
+  async function deleteTag(tagId: string) {
+    const res = await fetch(`/api/dev/tags/${tagId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.error) { newTagError = data.error; return; }
+    allTags = allTags.filter(t => t.id !== tagId);
+    confirmDeleteTagId = null;
+  }
 </script>
 
 <main>
@@ -448,6 +508,7 @@
       {selectMode ? '✕ Cancel' : '☑ Select'}
     </button>
     <button class="btn-add-item" onclick={openAdd} style="margin-left: auto">+ Add item</button>
+    <button class="btn-add-univ" onclick={openTagsPanel}>🏷 Tags</button>
     <button class="btn-add-univ" onclick={openAddUniverse}>+ New Universe</button>
   </div>
 
@@ -647,6 +708,67 @@
   </aside>
 {/if}
 
+<!-- Manage tags panel -->
+{#if tagsMode}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div class="overlay" onclick={closeTagsPanel}></div>
+  <aside class="panel">
+    <button class="panel-close" onclick={closeTagsPanel}>✕</button>
+    <h2>Manage Tags</h2>
+    {#if selectedUniverse}
+      <p class="panel-meta">Universe: <strong>{universes.find(u => u.slug === selectedUniverse)?.name}</strong></p>
+    {:else}
+      <p class="tags-disabled-note" style="margin:0">Showing tags across all universes. Select a universe to filter.</p>
+    {/if}
+
+    <hr />
+    <h3>Create tag</h3>
+    <label class="field-label">
+      Name *
+      <input type="text" placeholder="e.g. Transparent" bind:value={newTagName} />
+    </label>
+    <label class="field-label">
+      Group <span class="opt">(optional)</span>
+      <input type="text" placeholder="e.g. type, rarity" bind:value={newTagGroup} />
+    </label>
+    {#if newTagError}<p class="error small">{newTagError}</p>{/if}
+    <button class="btn-add" onclick={createTag} disabled={newTagWorking || !newTagName.trim()}>
+      {newTagWorking ? 'Creating…' : 'Create tag'}
+    </button>
+
+    <hr />
+    <h3>
+      Tags
+      {#if selectedUniverse}
+        in {universes.find(u => u.slug === selectedUniverse)?.name}
+      {/if}
+      <span class="opt">({pageFilterTags.length})</span>
+    </h3>
+
+    {#if pageFilterTags.length === 0}
+      <p class="no-tags">No tags yet.</p>
+    {:else}
+      <div class="tag-manage-list">
+        {#each pageFilterTags as t (t.id)}
+          <div class="tag-manage-row">
+            <span class="tag-manage-name">
+              {#if t.tag_group}<em class="tag-group-label">{t.tag_group}:</em>{/if}
+              {t.name}
+            </span>
+            {#if confirmDeleteTagId === t.id}
+              <span class="tag-confirm-text">Delete?</span>
+              <button class="tag-del-confirm" onclick={() => deleteTag(t.id)}>Yes</button>
+              <button class="tag-del-cancel" onclick={() => confirmDeleteTagId = null}>No</button>
+            {:else}
+              <button class="tag-del-btn" onclick={() => confirmDeleteTagId = t.id}>✕</button>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </aside>
+{/if}
+
 <!-- Detail panel -->
 {#if panelLoading || panelItem || panelError}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -705,31 +827,38 @@
       <hr />
 
       <h3>Tags</h3>
-      {#if panelItem.item_tags.length === 0}
-        <p class="no-tags">No tags yet.</p>
-      {:else}
-        <div class="tag-list">
-          {#each panelItem.item_tags as it (it.tag_id)}
-            <span class="tag-chip">
-              {#if it.tags.tag_group}<em>{it.tags.tag_group}:</em>{/if}
-              {it.tags.name}
-              <button class="tag-remove" onclick={() => removeTag(it.tag_id)}>✕</button>
-            </span>
-          {/each}
-        </div>
-      {/if}
-
-      {#if availableTags.length > 0}
-        <div class="add-tag-row">
-          <select bind:value={newTagId}>
-            <option value="">Add existing tag…</option>
-            {#each availableTags as t}
-              <option value={t.id}>{t.tag_group ? `${t.tag_group}: ` : ''}{t.name}</option>
+      <div class="tag-picker">
+        <p class="tag-picker-label">Active — click to remove</p>
+        {#if panelItem.item_tags.length > 0}
+          <div class="tag-list">
+            {#each panelItem.item_tags as it (it.tag_id)}
+              <button class="tag-chip tag-chip-active" onclick={() => removeTag(it.tag_id)}>
+                {#if it.tags.tag_group}<em>{it.tags.tag_group}:</em>{/if}
+                {it.tags.name}
+                <span class="tag-remove-x">✕</span>
+              </button>
             {/each}
-          </select>
-          <button class="btn-add" onclick={addTag} disabled={!newTagId}>Add</button>
-        </div>
-      {/if}
+          </div>
+        {:else}
+          <p class="no-tags">No tags active for this item.</p>
+        {/if}
+        {#if availableTags.length > 0}
+          <p class="tag-picker-label" style="margin-top:0.5rem">Available — click to add</p>
+          <div class="tag-list">
+            {#each availableTags as t (t.id)}
+              <button class="tag-chip tag-chip-available" onclick={() => { newTagId = t.id; addTag(); }}>
+                {#if t.tag_group}<em>{t.tag_group}:</em>{/if}
+                {t.name}
+              </button>
+            {/each}
+          </div>
+        {:else if panelItem.item_tags.length > 0}
+          <p class="no-tags" style="margin-top:0.5rem">All tags are already active.</p>
+        {/if}
+        {#if panelItem.item_tags.length === 0 && availableTags.length === 0}
+          <p class="no-tags">No tags for this universe yet.</p>
+        {/if}
+      </div>
 
       <details class="create-tag">
         <summary>Create new tag</summary>
@@ -955,21 +1084,31 @@
   .no-tags { color: #bbb; font-size: 0.82rem; margin: 0; }
 
   .tag-list { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .tag-picker { display: flex; flex-direction: column; gap: 0.5rem; }
+  .tag-picker-label { font-size: 0.72rem; color: #999; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; }
+
   .tag-chip {
     display: inline-flex; align-items: center; gap: 0.3rem;
     padding: 0.25rem 0.6rem;
-    background: #f0f4ff; border: 1px solid #c7d2fe;
-    border-radius: 999px; font-size: 0.78rem; color: #3730a3;
+    border-radius: 999px; font-size: 0.78rem;
+    cursor: pointer; border: 1px solid transparent;
+    background: none; transition: background 0.12s, border-color 0.12s;
   }
-  .tag-chip em { font-style: normal; color: #818cf8; font-size: 0.72rem; }
-  .tag-remove {
-    background: none; border: none; cursor: pointer;
-    color: #a5b4fc; font-size: 0.7rem; padding: 0; line-height: 1;
-  }
-  .tag-remove:hover { color: #6366f1; }
+  .tag-chip em { font-style: normal; font-size: 0.72rem; }
 
-  .add-tag-row { display: flex; gap: 0.5rem; align-items: center; }
-  .add-tag-row select { flex: 1; font-size: 0.85rem; padding: 0.4rem 0.6rem; }
+  .tag-chip-active {
+    background: #f0f4ff; border-color: #c7d2fe; color: #3730a3;
+  }
+  .tag-chip-active em { color: #818cf8; }
+  .tag-chip-active:hover { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
+  .tag-chip-active:hover .tag-remove-x { opacity: 1; }
+  .tag-remove-x { font-size: 0.68rem; opacity: 0.4; transition: opacity 0.12s; }
+
+  .tag-chip-available {
+    background: #f9fafb; border-color: #e5e7eb; color: #6b7280;
+  }
+  .tag-chip-available em { color: #9ca3af; }
+  .tag-chip-available:hover { background: #e8f5e9; border-color: #a5d6a7; color: #2e7d32; }
 
   .btn-add {
     padding: 0.4rem 0.85rem;
@@ -1079,6 +1218,30 @@
   .tag-chip.tag-selected em { color: #66bb6a; }
 
   .tags-disabled-note { font-size: 0.8rem; color: #aaa; margin: 0.25rem 0 0; font-weight: 400; }
+
+  .tag-manage-list { display: flex; flex-direction: column; gap: 0.3rem; }
+  .tag-manage-row {
+    display: flex; align-items: center; gap: 0.4rem;
+    padding: 0.35rem 0.5rem;
+    background: #f9f9f9; border: 1px solid #eee; border-radius: 7px;
+  }
+  .tag-manage-name { flex: 1; font-size: 0.85rem; color: #333; }
+  .tag-group-label { font-style: normal; color: #818cf8; font-size: 0.78rem; margin-right: 0.2rem; }
+  .tag-del-btn {
+    background: none; border: none; cursor: pointer;
+    color: #ccc; font-size: 0.8rem; padding: 0 0.25rem; line-height: 1;
+    transition: color 0.15s;
+  }
+  .tag-del-btn:hover { color: #ef4444; }
+  .tag-confirm-text { font-size: 0.78rem; color: #ef4444; }
+  .tag-del-confirm {
+    padding: 0.2rem 0.5rem; border-radius: 5px; border: none;
+    background: #ef4444; color: #fff; font-size: 0.75rem; cursor: pointer;
+  }
+  .tag-del-cancel {
+    padding: 0.2rem 0.5rem; border-radius: 5px; border: 1px solid #ddd;
+    background: #fff; color: #666; font-size: 0.75rem; cursor: pointer;
+  }
 
   .add-actions { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
 

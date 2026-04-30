@@ -43,12 +43,32 @@ export const POST: RequestHandler = async ({ request }) => {
     universe_id = universe?.id ?? null;
   }
 
+  // Check for duplicate before inserting (no DB unique constraint)
+  const dupQuery = supabaseAdmin
+    .from('tags')
+    .select('id')
+    .ilike('name', name.trim());
+  if (universe_id) {
+    dupQuery.eq('universe_id', universe_id);
+  } else {
+    dupQuery.is('universe_id', null);
+  }
+  const { data: existing } = await dupQuery.maybeSingle();
+  if (existing) {
+    return json({ error: 'A tag with this name already exists in this universe.' }, { status: 409 });
+  }
+
   const { data, error } = await supabaseAdmin
     .from('tags')
     .insert({ name: name.trim(), tag_group: tag_group?.trim() || null, universe_id })
-    .select('id, name, tag_group')
+    .select('id, name, tag_group, universe_id')
     .single();
 
-  if (error) return json({ error: error.message }, { status: 500 });
+  if (error) {
+    if (error.code === '23505') {
+      return json({ error: 'A tag with this name already exists in this universe.' }, { status: 409 });
+    }
+    return json({ error: error.message }, { status: 500 });
+  }
   return json({ tag: data }, { status: 201 });
 };
