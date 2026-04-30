@@ -111,9 +111,17 @@
         devFetch('/api/dev/tags')
       ]);
       const itemsData = await itemsRes.json();
-      if (!itemsRes.ok || itemsData.error) { error = itemsData.error ?? 'Failed to load items'; loading = false; return; }
+      if (!itemsRes.ok || itemsData.error) {
+        error = itemsData.error ?? 'Failed to load items';
+        loading = false;
+        return;
+      }
       const tagsData = await tagsRes.json();
-      if (!tagsRes.ok || tagsData.error) { error = tagsData.error ?? 'Failed to load tags'; loading = false; return; }
+      if (!tagsRes.ok || tagsData.error) {
+        error = tagsData.error ?? 'Failed to load tags';
+        loading = false;
+        return;
+      }
       universes = itemsData.universes;
       items = itemsData.items;
       totalVotes = itemsData.totalVotes ?? null;
