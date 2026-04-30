@@ -104,6 +104,7 @@ export type Database = {
           category_id: string | null
           id: string
           image_url: string | null
+          is_active: boolean
           name: string
           slug: string
           universe_id: string | null
@@ -114,6 +115,7 @@ export type Database = {
           category_id?: string | null
           id?: string
           image_url?: string | null
+          is_active?: boolean
           name: string
           slug: string
           universe_id?: string | null
@@ -124,6 +126,7 @@ export type Database = {
           category_id?: string | null
           id?: string
           image_url?: string | null
+          is_active?: boolean
           name?: string
           slug?: string
           universe_id?: string | null

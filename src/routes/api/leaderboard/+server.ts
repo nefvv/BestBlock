@@ -21,6 +21,7 @@ export const GET: RequestHandler = async ({ url }) => {
     .from('items')
     .select('id, name, image_url, wins, appearances')
     .eq('universe_id', universe.id)
+    .eq('is_active', true)
     .gte('appearances', MIN_APPEARANCES);
 
   if (error) {
@@ -34,5 +35,7 @@ export const GET: RequestHandler = async ({ url }) => {
     }))
     .sort((a, b) => b.win_rate - a.win_rate);
 
-  return json({ items: ranked });
+  const totalVotes = (items ?? []).reduce((sum, i) => sum + i.wins, 0);
+
+  return json({ items: ranked, totalVotes });
 };

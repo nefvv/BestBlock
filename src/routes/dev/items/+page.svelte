@@ -4,6 +4,8 @@
   import { page } from '$app/stores';
 
   type Universe = { id: string; name: string; slug: string };
+  type Tag = { id: string; name: string; tag_group: string | null };
+  type ItemTag = { tag_id: string; tags: Tag };
   type Item = {
     id: string;
     name: string;
@@ -11,31 +13,55 @@
     image_url: string | null;
     wins: number;
     appearances: number;
+    is_active: boolean;
     universes: { name: string; slug: string } | null;
     categories: { name: string; slug: string } | null;
+    item_tags: { tag_id: string }[];
   };
+  type DetailItem = Item & { item_tags: ItemTag[] };
 
   let universes = $state<Universe[]>([]);
   let items = $state<Item[]>([]);
+  let allTags = $state<Tag[]>([]);
   let loading = $state(true);
   let error = $state('');
   let search = $state('');
   let selectedUniverse = $state($page.url.searchParams.get('universe') ?? '');
+  let selectedTagId = $state('');
+  let totalVotes = $state<number | null>(null);
+
+  // Panel state
+  let panelItem = $state<DetailItem | null>(null);
+  let panelLoading = $state(false);
+  let panelError = $state('');
+  let confirmDelete = $state(false);
+  let newTagId = $state('');
+  let createTagName = $state('');
+  let createTagGroup = $state('');
+  let creatingTag = $state(false);
+  let createTagError = $state('');
 
   async function load() {
     loading = true;
     error = '';
     const params = new URLSearchParams();
     if (selectedUniverse) params.set('universe', selectedUniverse);
-    const res = await fetch(`/api/dev/items?${params}`);
-    const data = await res.json();
-    if (data.error) { error = data.error; loading = false; return; }
-    universes = data.universes;
-    items = data.items;
+    const [itemsRes, tagsRes] = await Promise.all([
+      fetch(`/api/dev/items?${params}`),
+      fetch(`/api/dev/tags${selectedUniverse ? `?universe=${selectedUniverse}` : ''}`)
+    ]);
+    const itemsData = await itemsRes.json();
+    const tagsData = await tagsRes.json();
+    if (itemsData.error) { error = itemsData.error; loading = false; return; }
+    universes = itemsData.universes;
+    items = itemsData.items;
+    totalVotes = itemsData.totalVotes ?? null;
+    allTags = tagsData.tags ?? [];
     loading = false;
   }
 
   function onUniverseChange() {
+    selectedTagId = '';
     const params = new URLSearchParams($page.url.searchParams);
     if (selectedUniverse) params.set('universe', selectedUniverse);
     else params.delete('universe');
@@ -50,17 +76,130 @@
   onMount(load);
 
   let filtered = $derived(
-    search.trim()
-      ? items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) || i.slug.includes(search.toLowerCase()))
-      : items
+    items.filter(i => {
+      if (search.trim() && !i.name.toLowerCase().includes(search.toLowerCase()) && !i.slug.includes(search.toLowerCase())) return false;
+      if (selectedTagId && !i.item_tags.some(t => t.tag_id === selectedTagId)) return false;
+      return true;
+    })
+  );
+
+  async function openPanel(item: Item) {
+    panelItem = null;
+    panelLoading = true;
+    panelError = '';
+    confirmDelete = false;
+    newTagId = '';
+    createTagName = '';
+    createTagGroup = '';
+    createTagError = '';
+
+    const res = await fetch(`/api/dev/items/${item.id}`);
+    const data = await res.json();
+    if (data.error) {
+      panelError = data.error;
+    } else {
+      panelItem = data.item;
+    }
+    panelLoading = false;
+  }
+
+  function closePanel() {
+    panelItem = null;
+    panelLoading = false;
+    panelError = '';
+    confirmDelete = false;
+  }
+
+  async function toggleActive() {
+    if (!panelItem) return;
+    const newVal = !panelItem.is_active;
+    const res = await fetch(`/api/dev/items/${panelItem.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_active: newVal }),
+    });
+    const data = await res.json();
+    if (data.error) { panelError = data.error; return; }
+    panelItem = { ...panelItem, is_active: newVal };
+    items = items.map(i => i.id === panelItem!.id ? { ...i, is_active: newVal } : i);
+  }
+
+  async function deleteItem() {
+    if (!panelItem) return;
+    const res = await fetch(`/api/dev/items/${panelItem.id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.error) { panelError = data.error; return; }
+    items = items.filter(i => i.id !== panelItem!.id);
+    closePanel();
+  }
+
+  async function removeTag(tagId: string) {
+    if (!panelItem) return;
+    const res = await fetch(`/api/dev/items/${panelItem.id}/tags/${tagId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.error) { panelError = data.error; return; }
+    panelItem = { ...panelItem, item_tags: panelItem.item_tags.filter(t => t.tag_id !== tagId) };
+  }
+
+  async function addTag() {
+    if (!panelItem || !newTagId) return;
+    const res = await fetch(`/api/dev/items/${panelItem.id}/tags`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tag_id: newTagId }),
+    });
+    const data = await res.json();
+    if (data.error) { panelError = data.error; return; }
+    const tag = allTags.find(t => t.id === newTagId)!;
+    panelItem = { ...panelItem, item_tags: [...panelItem.item_tags, { tag_id: newTagId, tags: tag }] };
+    newTagId = '';
+  }
+
+  async function createAndAddTag() {
+    if (!createTagName.trim()) return;
+    creatingTag = true;
+    createTagError = '';
+    const res = await fetch('/api/dev/tags', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: createTagName.trim(),
+        tag_group: createTagGroup.trim() || null,
+        universe_slug: selectedUniverse || 'minecraft',
+      }),
+    });
+    const data = await res.json();
+    creatingTag = false;
+    if (data.error) { createTagError = data.error; return; }
+    allTags = [...allTags, data.tag];
+    if (panelItem) {
+      await fetch(`/api/dev/items/${panelItem.id}/tags`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tag_id: data.tag.id }),
+      });
+      panelItem = { ...panelItem, item_tags: [...panelItem.item_tags, { tag_id: data.tag.id, tags: data.tag }] };
+    }
+    createTagName = '';
+    createTagGroup = '';
+  }
+
+  let availableTags = $derived(
+    panelItem
+      ? allTags.filter(t => !panelItem!.item_tags.some(it => it.tag_id === t.id))
+      : allTags
   );
 </script>
 
 <main>
-  <div class="header">
-    <a href="/" class="back">← Vote</a>
-    <h1>Dev — All Items</h1>
-  </div>
+  <a href="/" class="back">← Vote</a>
+  <h1>Dev — All Items</h1>
+  <p class="subtitle">
+    Click an item to edit it. Inactive items are hidden from public pages.
+    {#if totalVotes !== null}
+      · <strong>{totalVotes.toLocaleString()}</strong> total votes cast
+    {/if}
+  </p>
 
   <div class="controls">
     <select bind:value={selectedUniverse} onchange={onUniverseChange}>
@@ -74,17 +213,37 @@
       placeholder="Search by name or slug…"
       bind:value={search}
     />
-    <span class="count">{filtered.length} item{filtered.length === 1 ? '' : 's'}</span>
+    {#if allTags.length > 0}
+      <select bind:value={selectedTagId}>
+        <option value="">All tags</option>
+        {#each allTags as t}
+          <option value={t.id}>{t.tag_group ? `${t.tag_group}: ` : ''}{t.name}</option>
+        {/each}
+      </select>
+    {/if}
+    {#if !loading}
+      <span class="count">{filtered.length} item{filtered.length === 1 ? '' : 's'}</span>
+    {/if}
   </div>
 
   {#if loading}
-    <p class="status">Loading…</p>
+    <div class="grid">
+      {#each Array(24) as _, i}
+        <div class="card skeleton">
+          <div class="skel-img"></div>
+          <div class="skel-name" style="width: {50 + (i * 23) % 50}%"></div>
+          <div class="skel-meta" style="width: {40 + (i * 17) % 40}%"></div>
+        </div>
+      {/each}
+    </div>
   {:else if error}
-    <p class="status error">{error}</p>
+    <p class="error">⚠ {error}</p>
+  {:else if filtered.length === 0}
+    <p class="empty">No items found{search ? ` for "${search}"` : ''}</p>
   {:else}
     <div class="grid">
       {#each filtered as item (item.id)}
-        <div class="card">
+        <button class="card" class:inactive={!item.is_active} onclick={() => openPanel(item)}>
           <div class="img-wrap">
             {#if item.image_url}
               <img src={item.image_url} alt={item.name} loading="lazy" />
@@ -92,33 +251,142 @@
               <div class="no-img">?</div>
             {/if}
           </div>
-          <div class="info">
-            <span class="name">{item.name}</span>
-            <span class="meta">{item.universes?.name ?? '—'} · {item.categories?.name ?? '—'}</span>
-            <span class="stats">{item.wins}W / {item.appearances}A</span>
-          </div>
-        </div>
+          {#if !item.is_active}
+            <span class="inactive-badge">Inactive</span>
+          {/if}
+          <span class="name">{item.name}</span>
+          <span class="meta">{item.universes?.name ?? '—'} · {item.categories?.name ?? '—'}</span>
+          <span class="stats">{item.wins}W / {item.appearances}A</span>
+        </button>
       {/each}
     </div>
   {/if}
 </main>
 
+<!-- Detail panel -->
+{#if panelLoading || panelItem || panelError}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div class="overlay" onclick={closePanel}></div>
+  <aside class="panel">
+    <button class="panel-close" onclick={closePanel}>✕</button>
+
+    {#if panelLoading}
+      <div class="panel-skel">
+        <div class="ps-img"></div>
+        <div class="ps-title"></div>
+        <div class="ps-bar"></div>
+        <div class="ps-bar short"></div>
+      </div>
+    {:else if panelError}
+      <p class="error">⚠ {panelError}</p>
+    {:else if panelItem}
+      <div class="panel-img-wrap">
+        {#if panelItem.image_url}
+          <img src={panelItem.image_url} alt={panelItem.name} />
+        {:else}
+          <div class="panel-no-img">?</div>
+        {/if}
+      </div>
+
+      <h2>{panelItem.name}</h2>
+      <p class="panel-slug">{panelItem.slug}</p>
+      <p class="panel-meta">{panelItem.universes?.name ?? '—'} · {panelItem.categories?.name ?? '—'}</p>
+
+      <div class="stat-row">
+        <span>Wins</span><strong>{panelItem.wins}</strong>
+      </div>
+      <div class="stat-row">
+        <span>Appearances</span><strong>{panelItem.appearances}</strong>
+      </div>
+      <div class="stat-row">
+        <span>Win Rate</span>
+        <strong class="winrate">
+          {panelItem.appearances > 0 ? ((panelItem.wins / panelItem.appearances) * 100).toFixed(1) : '—'}%
+        </strong>
+      </div>
+
+      <hr />
+
+      <div class="toggle-row">
+        <span>Status</span>
+        <button
+          class="toggle-btn"
+          class:active={panelItem.is_active}
+          onclick={toggleActive}
+        >
+          {panelItem.is_active ? '✓ Active' : '✗ Inactive'}
+        </button>
+      </div>
+
+      <hr />
+
+      <h3>Tags</h3>
+      {#if panelItem.item_tags.length === 0}
+        <p class="no-tags">No tags yet.</p>
+      {:else}
+        <div class="tag-list">
+          {#each panelItem.item_tags as it (it.tag_id)}
+            <span class="tag-chip">
+              {#if it.tags.tag_group}<em>{it.tags.tag_group}:</em>{/if}
+              {it.tags.name}
+              <button class="tag-remove" onclick={() => removeTag(it.tag_id)}>✕</button>
+            </span>
+          {/each}
+        </div>
+      {/if}
+
+      {#if availableTags.length > 0}
+        <div class="add-tag-row">
+          <select bind:value={newTagId}>
+            <option value="">Add existing tag…</option>
+            {#each availableTags as t}
+              <option value={t.id}>{t.tag_group ? `${t.tag_group}: ` : ''}{t.name}</option>
+            {/each}
+          </select>
+          <button class="btn-add" onclick={addTag} disabled={!newTagId}>Add</button>
+        </div>
+      {/if}
+
+      <details class="create-tag">
+        <summary>Create new tag</summary>
+        <div class="create-tag-form">
+          <input type="text" placeholder="Tag name *" bind:value={createTagName} />
+          <input type="text" placeholder="Group (e.g. type, rarity)" bind:value={createTagGroup} />
+          {#if createTagError}<p class="error small">{createTagError}</p>{/if}
+          <button class="btn-add" onclick={createAndAddTag} disabled={creatingTag || !createTagName.trim()}>
+            {creatingTag ? 'Creating…' : 'Create & add'}
+          </button>
+        </div>
+      </details>
+
+      <hr />
+
+      {#if confirmDelete}
+        <p class="confirm-text">Are you sure? This permanently deletes <strong>{panelItem.name}</strong>.</p>
+        <div class="confirm-row">
+          <button class="btn-danger" onclick={deleteItem}>Yes, delete</button>
+          <button class="btn-cancel" onclick={() => confirmDelete = false}>Cancel</button>
+        </div>
+      {:else}
+        <button class="btn-danger" onclick={() => confirmDelete = true}>Delete item</button>
+      {/if}
+    {/if}
+  </aside>
+{/if}
+
 <style>
   main {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 2rem 1rem;
     font-family: sans-serif;
+    max-width: 1100px;
+    margin: 3rem auto;
+    padding: 0 1rem;
   }
-  .header {
-    display: flex;
-    align-items: baseline;
-    gap: 1.5rem;
-    margin-bottom: 1.5rem;
-  }
-  .back { color: #888; text-decoration: none; font-size: 0.9rem; }
-  .back:hover { color: #fff; }
-  h1 { margin: 0; font-size: 1.5rem; color: #fff; }
+
+  .back { color: #666; text-decoration: none; font-size: 0.9rem; }
+  .back:hover { color: #333; }
+
+  h1 { font-size: 2rem; margin: 0.5rem 0 0.25rem; }
+  .subtitle { color: #888; font-size: 0.9rem; margin-bottom: 1.5rem; }
 
   .controls {
     display: flex;
@@ -127,49 +395,225 @@
     margin-bottom: 1.5rem;
     flex-wrap: wrap;
   }
-  select, input[type="search"] {
-    background: #1e1e1e;
-    color: #fff;
-    border: 1px solid #333;
-    border-radius: 6px;
-    padding: 0.4rem 0.75rem;
-    font-size: 0.9rem;
-  }
-  input[type="search"] { flex: 1; min-width: 200px; }
-  .count { color: #888; font-size: 0.85rem; margin-left: auto; }
 
-  .status { color: #888; text-align: center; margin-top: 3rem; }
-  .status.error { color: #f87171; }
+  select {
+    padding: 0.5rem 0.75rem;
+    border: 1.5px solid #ddd;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    background: #fff;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  select:focus { border-color: #4caf50; }
+
+  input[type="search"], input[type="text"] {
+    padding: 0.5rem 0.875rem;
+    border: 1.5px solid #ddd;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color 0.15s;
+    background: #fff;
+  }
+  input[type="search"] { flex: 1; max-width: 360px; }
+  input[type="search"]:focus, input[type="text"]:focus { border-color: #4caf50; }
+
+  .count { color: #999; font-size: 0.85rem; }
+  .empty { color: #999; margin-top: 3rem; text-align: center; }
+  .error { color: #c0392b; margin-top: 2rem; }
+  .error.small { margin: 0; font-size: 0.8rem; }
+
+  @keyframes shimmer {
+    0%   { background-position: -400px 0; }
+    100% { background-position:  400px 0; }
+  }
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
     gap: 0.75rem;
   }
+
   .card {
-    background: #1a1a1a;
-    border: 1px solid #2a2a2a;
-    border-radius: 8px;
-    overflow: hidden;
+    position: relative;
     display: flex;
     flex-direction: column;
-  }
-  .img-wrap {
-    aspect-ratio: 1;
-    background: #111;
-    display: flex;
     align-items: center;
-    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.75rem 0.5rem;
+    border: 1.5px solid #eee;
+    border-radius: 10px;
+    background: #fff;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.1s, box-shadow 0.15s;
+    font-family: inherit;
   }
-  .img-wrap img { width: 100%; height: 100%; object-fit: contain; padding: 0.5rem; box-sizing: border-box; image-rendering: pixelated; }
-  .no-img { color: #555; font-size: 1.5rem; }
-  .info {
-    padding: 0.5rem 0.6rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
+  .card:hover {
+    border-color: #4caf50;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
   }
-  .name { font-size: 0.8rem; font-weight: 600; color: #fff; line-height: 1.2; }
-  .meta { font-size: 0.7rem; color: #888; }
-  .stats { font-size: 0.7rem; color: #666; }
+  .card.inactive { opacity: 0.45; border-style: dashed; }
+
+  .inactive-badge {
+    position: absolute;
+    top: 4px; right: 4px;
+    font-size: 0.6rem;
+    background: #f44336;
+    color: #fff;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .img-wrap { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
+  .img-wrap img { width: 64px; height: 64px; image-rendering: pixelated; }
+  .no-img {
+    width: 64px; height: 64px;
+    background: #f5f5f5; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    color: #bbb; font-size: 1.5rem;
+  }
+  .name { font-size: 0.78rem; font-weight: 600; color: #333; line-height: 1.3; word-break: break-word; }
+  .meta { font-size: 0.7rem; color: #aaa; }
+  .stats { font-size: 0.7rem; color: #4caf50; font-weight: 600; }
+
+  .card.skeleton { pointer-events: none; border-color: #eee; }
+  .skel-img {
+    width: 64px; height: 64px; border-radius: 8px;
+    background: linear-gradient(90deg, #e0e0e0 25%, #f0f0f0 50%, #e0e0e0 75%);
+    background-size: 400px 100%; animation: shimmer 1.2s infinite linear;
+  }
+  .skel-name, .skel-meta {
+    height: 11px; border-radius: 4px;
+    background: linear-gradient(90deg, #e0e0e0 25%, #f0f0f0 50%, #e0e0e0 75%);
+    background-size: 400px 100%; animation: shimmer 1.2s infinite linear;
+  }
+
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.3);
+    z-index: 110;
+  }
+
+  .panel {
+    position: fixed; top: 0; right: 0;
+    width: min(380px, 100vw);
+    height: 100dvh;
+    background: #fff;
+    z-index: 120;
+    overflow-y: auto;
+    padding: 2rem 1.5rem;
+    box-shadow: -4px 0 24px rgba(0,0,0,0.12);
+    display: flex; flex-direction: column; gap: 0.6rem;
+  }
+
+  .panel-close {
+    position: absolute; top: 1rem; right: 1rem;
+    border: none; background: none;
+    font-size: 1.1rem; cursor: pointer; color: #999;
+    padding: 0.25rem 0.5rem; border-radius: 6px;
+  }
+  .panel-close:hover { background: #f0f0f0; color: #333; }
+
+  .panel-img-wrap { display: flex; justify-content: center; margin-bottom: 0.5rem; }
+  .panel-img-wrap img { width: 80px; height: 80px; image-rendering: pixelated; }
+  .panel-no-img {
+    width: 80px; height: 80px; background: #f5f5f5; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #bbb;
+  }
+
+  .panel h2 { margin: 0; font-size: 1.3rem; text-align: center; }
+  .panel-slug { color: #aaa; font-size: 0.78rem; text-align: center; margin: 0; font-family: monospace; }
+  .panel-meta { color: #888; font-size: 0.82rem; text-align: center; margin: 0; }
+
+  .stat-row { display: flex; justify-content: space-between; font-size: 0.9rem; color: #555; }
+  .winrate { color: #4caf50; }
+
+  hr { border: none; border-top: 1px solid #eee; margin: 0.25rem 0; }
+
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 0.9rem; color: #555;
+  }
+  .toggle-btn {
+    padding: 0.3rem 0.85rem; border-radius: 6px;
+    border: 1.5px solid #ddd; background: #f5f5f5; color: #888;
+    font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .toggle-btn.active { background: #e8f5e9; color: #2e7d32; border-color: #4caf50; }
+  .toggle-btn:hover { opacity: 0.8; }
+
+  .panel h3 { font-size: 0.9rem; font-weight: 700; color: #333; margin: 0; }
+  .no-tags { color: #bbb; font-size: 0.82rem; margin: 0; }
+
+  .tag-list { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .tag-chip {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    padding: 0.25rem 0.6rem;
+    background: #f0f4ff; border: 1px solid #c7d2fe;
+    border-radius: 999px; font-size: 0.78rem; color: #3730a3;
+  }
+  .tag-chip em { font-style: normal; color: #818cf8; font-size: 0.72rem; }
+  .tag-remove {
+    background: none; border: none; cursor: pointer;
+    color: #a5b4fc; font-size: 0.7rem; padding: 0; line-height: 1;
+  }
+  .tag-remove:hover { color: #6366f1; }
+
+  .add-tag-row { display: flex; gap: 0.5rem; align-items: center; }
+  .add-tag-row select { flex: 1; font-size: 0.85rem; padding: 0.4rem 0.6rem; }
+
+  .btn-add {
+    padding: 0.4rem 0.85rem;
+    background: #4caf50; color: #fff; border: none;
+    border-radius: 7px; font-size: 0.82rem; font-weight: 600;
+    cursor: pointer; white-space: nowrap; transition: background 0.15s;
+  }
+  .btn-add:hover:not(:disabled) { background: #43a047; }
+  .btn-add:disabled { opacity: 0.4; cursor: default; }
+
+  .create-tag summary { font-size: 0.82rem; color: #888; cursor: pointer; user-select: none; }
+  .create-tag-form { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.5rem; }
+  .create-tag-form input { font-size: 0.85rem; padding: 0.4rem 0.6rem; }
+
+  .btn-danger {
+    padding: 0.45rem 1rem;
+    background: #fee2e2; color: #b91c1c; border: 1.5px solid #fca5a5;
+    border-radius: 7px; font-size: 0.85rem; font-weight: 600;
+    cursor: pointer; transition: background 0.15s; align-self: flex-start;
+  }
+  .btn-danger:hover { background: #fecaca; }
+
+  .btn-cancel {
+    padding: 0.45rem 1rem;
+    background: #f5f5f5; color: #555; border: 1.5px solid #ddd;
+    border-radius: 7px; font-size: 0.85rem; cursor: pointer;
+  }
+
+  .confirm-text { font-size: 0.85rem; color: #555; margin: 0; }
+  .confirm-row { display: flex; gap: 0.5rem; }
+
+  .panel-skel { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+  .ps-img {
+    width: 80px; height: 80px; border-radius: 10px;
+    background: linear-gradient(90deg, #e0e0e0 25%, #f0f0f0 50%, #e0e0e0 75%);
+    background-size: 400px 100%; animation: shimmer 1.2s infinite linear;
+  }
+  .ps-title {
+    width: 160px; height: 22px; border-radius: 6px;
+    background: linear-gradient(90deg, #e0e0e0 25%, #f0f0f0 50%, #e0e0e0 75%);
+    background-size: 400px 100%; animation: shimmer 1.2s infinite linear;
+  }
+  .ps-bar {
+    width: 100%; height: 14px; border-radius: 4px;
+    background: linear-gradient(90deg, #e0e0e0 25%, #f0f0f0 50%, #e0e0e0 75%);
+    background-size: 400px 100%; animation: shimmer 1.2s infinite linear;
+  }
+  .ps-bar.short { width: 60%; }
 </style>

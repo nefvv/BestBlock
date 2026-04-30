@@ -16,6 +16,7 @@
   let loading = $state(true);
   let error = $state('');
   let voteCount = $state(0);
+  let totalVotes = $state<number | null>(null);
   const MIN_APPEARANCES = 5;
 
   let unlocked = $derived(voteCount >= REQUIRED_VOTES);
@@ -35,6 +36,7 @@
       error = data.error;
     } else {
       items = data.items;
+      totalVotes = data.totalVotes;
     }
     loading = false;
   });
@@ -52,7 +54,12 @@
       <a href="/" class="vote-btn">Start Voting →</a>
     </div>
   {:else}
-  <p class="subtitle">Minimum {MIN_APPEARANCES} appearances to qualify</p>
+  <p class="subtitle">
+    Minimum {MIN_APPEARANCES} appearances to qualify
+    {#if totalVotes !== null}
+      · <strong>{totalVotes.toLocaleString()}</strong> total votes cast
+    {/if}
+  </p>
 
   {#if loading}
     <table>

@@ -19,6 +19,7 @@ export const GET: RequestHandler = async ({ url }) => {
     .from('items')
     .select('id, name, slug, image_url, wins, appearances')
     .eq('universe_id', universe.id)
+    .eq('is_active', true)
     .order('name');
 
   if (error) {

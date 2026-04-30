@@ -15,7 +15,7 @@ export const GET: RequestHandler = async ({ url }) => {
 
   let query = supabase
     .from('items')
-    .select('id, name, slug, image_url, wins, appearances, universe_id, universes(name, slug), categories(name, slug)')
+    .select('id, name, slug, image_url, wins, appearances, is_active, universe_id, universes(name, slug), categories(name, slug), item_tags(tag_id)')
     .order('name');
 
   if (universeSlug) {
@@ -26,5 +26,7 @@ export const GET: RequestHandler = async ({ url }) => {
   const { data: items, error } = await query;
   if (error) return json({ error: error.message }, { status: 500 });
 
-  return json({ universes, items });
+  const totalVotes = (items ?? []).reduce((sum: number, i: { wins: number }) => sum + i.wins, 0);
+
+  return json({ universes, items, totalVotes });
 };
