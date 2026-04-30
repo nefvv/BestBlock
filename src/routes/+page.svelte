@@ -2,54 +2,101 @@
   import { onMount } from 'svelte';
 
   type Item = { id: string; name: string; slug: string; image_url: string | null };
+  type Matchup = { left: Item; right: Item };
 
-  let left = $state<Item | null>(null);
-  let right = $state<Item | null>(null);
-  let message = $state('');
+  const QUEUE_SIZE = 3;
+
+  let queue = $state<Matchup[]>([]);
   let loadError = $state('');
-  let loading = $state(true);
+  let initialLoading = $state(true);
 
-  async function loadMatchup() {
-    loading = true;
-    message = '';
-    loadError = '';
+  let current = $derived(queue[0] ?? null);
+  let left = $derived(current?.left ?? null);
+  let right = $derived(current?.right ?? null);
+  let loading = $derived(initialLoading);
+
+  async function preloadImages(matchup: Matchup): Promise<void> {
+    const urls = [matchup.left.image_url, matchup.right.image_url].filter(Boolean) as string[];
+    await Promise.all(urls.map(url => new Promise<void>(resolve => {
+      const img = new Image();
+      img.onload = img.onerror = () => resolve();
+      img.src = url;
+    })));
+  }
+
+  async function fetchMatchup(): Promise<Matchup | null> {
     try {
       const res = await fetch('/api/matchup?universe=minecraft');
       const data = await res.json();
       if (!res.ok || data.error) {
-        loadError = data.error ?? `Server error (${res.status})`;
-        console.error('[matchup] failed:', loadError);
-        left = null;
-        right = null;
-      } else {
-        console.log('[matchup] loaded:', data.left?.name, 'vs', data.right?.name);
-        left = data.left;
-        right = data.right;
+        console.error('[matchup] failed:', data.error ?? res.status);
+        return null;
       }
+      const matchup: Matchup = { left: data.left, right: data.right };
+      await preloadImages(matchup);
+      return matchup;
     } catch (e) {
-      loadError = 'Network error — could not reach server';
       console.error('[matchup] network error:', e);
+      return null;
+    }
+  }
+
+  let refillPromise: Promise<void> | null = null;
+
+  async function fillQueue(): Promise<void> {
+    if (refillPromise) return refillPromise;
+    refillPromise = (async () => {
+      const needed = QUEUE_SIZE - queue.length;
+      if (needed <= 0) return;
+      const fetches = Array.from({ length: needed }, fetchMatchup);
+      const results = await Promise.all(fetches);
+      const fresh = results.filter((m): m is Matchup => m !== null);
+      queue = [...queue.slice(0, Math.max(0, QUEUE_SIZE - fresh.length)), ...fresh];
+    })();
+    try {
+      await refillPromise;
     } finally {
-      loading = false;
+      refillPromise = null;
     }
   }
 
   async function vote(winner: Item, loser: Item) {
-    const res = await fetch('/api/vote', {
+    // Clear any previous error and advance to next matchup
+    loadError = '';
+    queue = queue.slice(1);
+
+    // Fire vote in background — don't await
+    fetch('/api/vote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ winner_id: winner.id, loser_id: loser.id }),
-    });
-    const data = await res.json();
-    if (data.success) {
-      message = `You voted for ${winner.name}!`;
-      await loadMatchup();
+    }).catch(e => console.error('[vote] failed:', e));
+
+    if (queue.length === 0) {
+      // Queue ran dry — await refill before deciding whether to show an error
+      await fillQueue();
+      if (queue.length === 0) {
+        loadError = 'Could not load next matchup';
+      }
     } else {
-      message = `Error: ${data.error}`;
+      // Queue still has items — refill in background
+      fillQueue();
     }
   }
 
-  onMount(loadMatchup);
+  async function retry() {
+    loadError = '';
+    initialLoading = true;
+    await fillQueue();
+    loadError = queue.length === 0 ? 'Could not load matchup' : '';
+    initialLoading = false;
+  }
+
+  onMount(async () => {
+    await fillQueue();
+    loadError = queue.length === 0 ? 'Could not load matchup' : '';
+    initialLoading = false;
+  });
 </script>
 
 <main>
@@ -57,10 +104,20 @@
   <p class="subtitle">Which one is better?</p>
 
   {#if loading}
-    <p class="loading">Loading matchup...</p>
+    <div class="matchup">
+      <div class="item skeleton">
+        <div class="skel-img"></div>
+        <div class="skel-text"></div>
+      </div>
+      <span class="vs">VS</span>
+      <div class="item skeleton">
+        <div class="skel-img"></div>
+        <div class="skel-text"></div>
+      </div>
+    </div>
   {:else if loadError}
     <p class="load-error">⚠ {loadError}</p>
-    <button class="retry" onclick={loadMatchup}>Retry</button>
+    <button class="retry" onclick={retry}>Retry</button>
   {:else if left && right}
     <div class="matchup">
       <button class="item" onclick={() => vote(left!, right!)}>
@@ -81,10 +138,6 @@
     </div>
   {/if}
 
-  {#if message}
-    <p class="message">{message}</p>
-  {/if}
-
   <a href="/leaderboard" class="leaderboard-link">View Leaderboard →</a>
 </main>
 
@@ -101,6 +154,34 @@
   .subtitle { color: #666; margin-bottom: 2rem; }
   .loading { color: #999; }
 
+  @keyframes shimmer {
+    0%   { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+  }
+
+  .skeleton {
+    pointer-events: none;
+    border-color: #e0e0e0 !important;
+  }
+
+  .skel-img {
+    width: 96px;
+    height: 96px;
+    border-radius: 8px;
+    background: linear-gradient(90deg, #e0e0e0 25%, #f0f0f0 50%, #e0e0e0 75%);
+    background-size: 400px 100%;
+    animation: shimmer 1.2s infinite linear;
+  }
+
+  .skel-text {
+    width: 100px;
+    height: 18px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #e0e0e0 25%, #f0f0f0 50%, #e0e0e0 75%);
+    background-size: 400px 100%;
+    animation: shimmer 1.2s infinite linear;
+  }
+
   .matchup {
     display: flex;
     align-items: center;
@@ -113,6 +194,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 1rem;
     padding: 2rem;
     border: 2px solid #ddd;
@@ -120,6 +202,7 @@
     background: #fff;
     cursor: pointer;
     width: 220px;
+    height: 240px;
     transition: border-color 0.2s, transform 0.1s;
   }
 
@@ -137,6 +220,11 @@
   .item span {
     font-size: 1.1rem;
     font-weight: bold;
+    min-height: 2.8em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.4;
   }
 
   .vs {

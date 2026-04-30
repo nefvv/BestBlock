@@ -33,7 +33,30 @@
   <p class="subtitle">Minimum {MIN_APPEARANCES} appearances to qualify</p>
 
   {#if loading}
-    <p class="loading">Loading...</p>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th></th>
+          <th>Name</th>
+          <th>Win Rate</th>
+          <th>Wins</th>
+          <th>Appearances</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each Array(12) as _, i}
+          <tr class="skel-row">
+            <td class="rank"><div class="skel" style="width:1.2rem"></div></td>
+            <td class="img-cell"><div class="skel skel-img"></div></td>
+            <td><div class="skel" style="width:{60 + (i * 17) % 80}px"></div></td>
+            <td><div class="skel" style="width:3rem"></div></td>
+            <td><div class="skel" style="width:2rem"></div></td>
+            <td><div class="skel" style="width:2.5rem"></div></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
   {:else if error}
     <p class="error">{error}</p>
   {:else if items.length === 0}
@@ -89,6 +112,27 @@
   .subtitle { color: #888; margin-bottom: 2rem; font-size: 0.9rem; }
   .loading, .empty { color: #999; }
   .error { color: red; }
+
+  @keyframes shimmer {
+    0%   { background-position: -400px 0; }
+    100% { background-position:  400px 0; }
+  }
+
+  .skel {
+    height: 14px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #e0e0e0 25%, #efefef 50%, #e0e0e0 75%);
+    background-size: 400px 100%;
+    animation: shimmer 1.2s infinite linear;
+  }
+
+  .skel-img {
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+  }
+
+  .skel-row td { border-bottom: 1px solid #f0f0f0; padding: 0.75rem 0.75rem; }
 
   table {
     width: 100%;
