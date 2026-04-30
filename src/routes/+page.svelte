@@ -60,6 +60,11 @@
   }
 
   let transitioning = $state(false);
+  let voteCount = $state(0);
+
+  const REQUIRED_VOTES = 10;
+  let leaderboardUnlocked = $derived(voteCount >= REQUIRED_VOTES);
+  let votesLeft = $derived(Math.max(0, REQUIRED_VOTES - voteCount));
 
   let loading = $derived(initialLoading || transitioning);
 
@@ -74,6 +79,12 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ winner_id: winner.id, loser_id: loser.id }),
     }).catch(e => console.error('[vote] failed:', e));
+
+    // Track vote count locally for leaderboard gating
+    const prev = parseInt(localStorage.getItem('vote_count') ?? '0', 10);
+    const next = prev + 1;
+    localStorage.setItem('vote_count', String(next));
+    voteCount = next;
 
     // Small delay so the skeleton is visible
     await new Promise(r => setTimeout(r, 150));
@@ -100,6 +111,7 @@
   }
 
   onMount(async () => {
+    voteCount = parseInt(localStorage.getItem('vote_count') ?? '0', 10);
     await fillQueue();
     loadError = queue.length === 0 ? 'Could not load matchup' : '';
     initialLoading = false;
@@ -145,7 +157,16 @@
     </div>
   {/if}
 
-  <a href="/leaderboard" class="leaderboard-link">View Leaderboard →</a>
+  <div class="leaderboard-wrap">
+    {#if leaderboardUnlocked}
+      <a href="/leaderboard" class="leaderboard-link unlocked">View Leaderboard →</a>
+    {:else}
+      <span class="leaderboard-link locked">
+        View Leaderboard →
+        <span class="tooltip">Vote {votesLeft} more time{votesLeft === 1 ? '' : 's'} to unlock</span>
+      </span>
+    {/if}
+  </div>
 </main>
 
 <style>
@@ -159,7 +180,6 @@
 
   h1 { font-size: 2.5rem; margin-bottom: 0.25rem; }
   .subtitle { color: #666; margin-bottom: 2rem; }
-  .loading { color: #999; }
 
   @keyframes shimmer {
     0%   { background-position: -400px 0; }
@@ -240,20 +260,65 @@
     color: #999;
   }
 
-  .message {
-    margin-top: 1rem;
-    font-size: 1.1rem;
-    color: #4caf50;
+  .leaderboard-wrap {
+    margin-top: 2rem;
+    display: flex;
+    justify-content: center;
   }
 
   .leaderboard-link {
     display: inline-block;
-    margin-top: 2rem;
-    color: #888;
-    text-decoration: none;
     font-size: 0.9rem;
+    text-decoration: none;
+    position: relative;
   }
-  .leaderboard-link:hover { color: #333; }
+
+  .leaderboard-link.locked {
+    color: #bbb;
+    cursor: default;
+  }
+
+  .leaderboard-link.unlocked {
+    color: #4caf50;
+    font-weight: bold;
+    animation: bounce-in 0.5s ease;
+  }
+  .leaderboard-link.unlocked:hover { color: #388e3c; }
+
+  @keyframes bounce-in {
+    0%   { transform: scale(0.85); opacity: 0; }
+    60%  { transform: scale(1.08); opacity: 1; }
+    100% { transform: scale(1); }
+  }
+
+  .tooltip {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #333;
+    color: #fff;
+    font-size: 0.78rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 6px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .tooltip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: #333;
+  }
+
+  .leaderboard-link.locked:hover .tooltip {
+    display: block;
+  }
 
   .load-error { color: #c0392b; margin-top: 2rem; }
   .retry {

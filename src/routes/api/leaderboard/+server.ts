@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { supabase } from '$lib/supabase';
 import type { RequestHandler } from './$types';
 
-const MIN_APPEARANCES = 10;
+const MIN_APPEARANCES = 5;
 
 export const GET: RequestHandler = async ({ url }) => {
   const universeSlug = url.searchParams.get('universe') ?? 'minecraft';
