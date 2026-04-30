@@ -240,7 +240,10 @@
     panelItem
       ? allTags.filter(t => {
           const panelUniverseId = universes.find(u => u.slug === panelItem!.universes?.slug)?.id;
-          if (panelUniverseId && t.universe_id !== panelUniverseId) return false;
+          const matchesPanelUniverse = panelUniverseId
+            ? t.universe_id === panelUniverseId
+            : t.universe_id === null;
+          if (!matchesPanelUniverse) return false;
           return !panelItem!.item_tags.some(it => it.tag_id === t.id);
         })
       : allTags
