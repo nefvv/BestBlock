@@ -40,7 +40,6 @@ async function seed() {
     ...b,
     universe_id: universe.id,
     category_id: category.id,
-    elo: 1000,
   }));
 
   const { data: inserted, error: iErr } = await supabase

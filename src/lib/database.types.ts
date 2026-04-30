@@ -100,31 +100,34 @@ export type Database = {
       }
       items: {
         Row: {
+          appearances: number
           category_id: string | null
-          elo: number | null
           id: string
           image_url: string | null
           name: string
           slug: string
           universe_id: string | null
+          wins: number
         }
         Insert: {
+          appearances?: number
           category_id?: string | null
-          elo?: number | null
           id?: string
           image_url?: string | null
           name: string
           slug: string
           universe_id?: string | null
+          wins?: number
         }
         Update: {
+          appearances?: number
           category_id?: string | null
-          elo?: number | null
           id?: string
           image_url?: string | null
           name?: string
           slug?: string
           universe_id?: string | null
+          wins?: number
         }
         Relationships: [
           {
@@ -231,7 +234,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      increment_item_stats: {
+        Args: { p_appearances: number; p_item_id: string; p_wins: number }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

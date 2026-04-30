@@ -6,16 +6,32 @@
   let left = $state<Item | null>(null);
   let right = $state<Item | null>(null);
   let message = $state('');
+  let loadError = $state('');
   let loading = $state(true);
 
   async function loadMatchup() {
     loading = true;
     message = '';
-    const res = await fetch('/api/matchup?universe=minecraft');
-    const data = await res.json();
-    left = data.left;
-    right = data.right;
-    loading = false;
+    loadError = '';
+    try {
+      const res = await fetch('/api/matchup?universe=minecraft');
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        loadError = data.error ?? `Server error (${res.status})`;
+        console.error('[matchup] failed:', loadError);
+        left = null;
+        right = null;
+      } else {
+        console.log('[matchup] loaded:', data.left?.name, 'vs', data.right?.name);
+        left = data.left;
+        right = data.right;
+      }
+    } catch (e) {
+      loadError = 'Network error — could not reach server';
+      console.error('[matchup] network error:', e);
+    } finally {
+      loading = false;
+    }
   }
 
   async function vote(winner: Item, loser: Item) {
@@ -42,6 +58,9 @@
 
   {#if loading}
     <p class="loading">Loading matchup...</p>
+  {:else if loadError}
+    <p class="load-error">⚠ {loadError}</p>
+    <button class="retry" onclick={loadMatchup}>Retry</button>
   {:else if left && right}
     <div class="matchup">
       <button class="item" onclick={() => vote(left!, right!)}>
@@ -65,6 +84,8 @@
   {#if message}
     <p class="message">{message}</p>
   {/if}
+
+  <a href="/leaderboard" class="leaderboard-link">View Leaderboard →</a>
 </main>
 
 <style>
@@ -129,4 +150,24 @@
     font-size: 1.1rem;
     color: #4caf50;
   }
+
+  .leaderboard-link {
+    display: inline-block;
+    margin-top: 2rem;
+    color: #888;
+    text-decoration: none;
+    font-size: 0.9rem;
+  }
+  .leaderboard-link:hover { color: #333; }
+
+  .load-error { color: #c0392b; margin-top: 2rem; }
+  .retry {
+    margin-top: 0.5rem;
+    padding: 0.5rem 1.25rem;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+  }
+  .retry:hover { background: #f5f5f5; }
 </style>
