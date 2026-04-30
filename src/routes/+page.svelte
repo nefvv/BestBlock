@@ -49,9 +49,9 @@
   }
 
   async function vote(winner: Item, loser: Item) {
-    // Immediately advance to next matchup
+    // Clear any previous error and advance to next matchup
+    loadError = '';
     queue = queue.slice(1);
-    if (queue.length === 0) loadError = '';
 
     // Fire vote in background — don't await
     fetch('/api/vote', {
@@ -60,12 +60,15 @@
       body: JSON.stringify({ winner_id: winner.id, loser_id: loser.id }),
     }).catch(e => console.error('[vote] failed:', e));
 
-    // Refill queue in background
-    fillQueue();
-
-    // If queue ran dry, show error with retry
     if (queue.length === 0) {
-      loadError = 'Could not load next matchup';
+      // Queue ran dry — await refill before deciding whether to show an error
+      await fillQueue();
+      if (queue.length === 0) {
+        loadError = 'Could not load next matchup';
+      }
+    } else {
+      // Queue still has items — refill in background
+      fillQueue();
     }
   }
 
