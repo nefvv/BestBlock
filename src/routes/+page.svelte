@@ -51,7 +51,7 @@
       const fetches = Array.from({ length: needed }, fetchMatchup);
       const results = await Promise.all(fetches);
       const fresh = results.filter((m): m is Matchup => m !== null);
-      queue = [...queue, ...fresh].slice(0, QUEUE_SIZE);
+      queue = [...queue.slice(0, Math.max(0, QUEUE_SIZE - fresh.length)), ...fresh];
     })();
     try {
       await refillPromise;
