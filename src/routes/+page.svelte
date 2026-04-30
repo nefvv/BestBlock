@@ -73,11 +73,13 @@
     loadError = '';
     initialLoading = true;
     await fillQueue();
+    loadError = queue.length === 0 ? 'Could not load matchup' : '';
     initialLoading = false;
   }
 
   onMount(async () => {
     await fillQueue();
+    loadError = queue.length === 0 ? 'Could not load matchup' : '';
     initialLoading = false;
   });
 </script>
