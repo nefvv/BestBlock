@@ -294,6 +294,36 @@
       : allTags
   );
 
+  // Tags available for the bulk-tag action, scoped to the universe(s) of the selected items.
+  // If selected items all share one universe → show that universe's tags + global tags.
+  // If selected items span multiple universes → show only global tags.
+  // If nothing is selected yet → fall back to the page-level universe filter.
+  let bulkTagOptions = $derived.by(() => {
+    if (selectedIds.size > 0) {
+      const selectedItems = items.filter(i => selectedIds.has(i.id));
+      const univSlugs = new Set(selectedItems.map(i => i.universes?.slug ?? null));
+      if (univSlugs.size === 1) {
+        const slug = [...univSlugs][0];
+        if (slug) {
+          const u = universes.find(u => u.slug === slug);
+          if (u) return allTags.filter(t => t.universe_id === u.id || t.universe_id === null);
+        }
+        // Items have no universe → only global tags
+        return allTags.filter(t => t.universe_id === null);
+      }
+      // Items span multiple universes → only global tags
+      return allTags.filter(t => t.universe_id === null);
+    }
+    return pageFilterTags;
+  });
+
+  // Reset the selected bulk tag whenever it is no longer in the available options
+  $effect(() => {
+    if (bulkTagId && !bulkTagOptions.some(t => t.id === bulkTagId)) {
+      bulkTagId = '';
+    }
+  });
+
   function toggleSelectMode() {
     selectMode = !selectMode;
     selectedIds = new Set();
@@ -658,11 +688,11 @@
     <button class="bulk-btn gray" onclick={() => bulkSetActive(false)} disabled={bulkWorking || selectedIds.size === 0}>
       Deactivate
     </button>
-    {#if allTags.length > 0}
+    {#if bulkTagOptions.length > 0}
       <div class="bulk-tag-row">
         <select bind:value={bulkTagId} disabled={bulkWorking || selectedIds.size === 0}>
           <option value="">Add tag…</option>
-          {#each allTags as t}
+          {#each bulkTagOptions as t}
             <option value={t.id}>{t.tag_group ? `${t.tag_group}: ` : ''}{t.name}</option>
           {/each}
         </select>
