@@ -275,7 +275,7 @@
       ? allTags.filter(t => {
           const panelUniverseId = universes.find(u => u.slug === panelItem!.universes?.slug)?.id;
           const matchesPanelUniverse = panelUniverseId
-            ? t.universe_id === panelUniverseId
+            ? t.universe_id === panelUniverseId || t.universe_id === null
             : t.universe_id === null;
           if (!matchesPanelUniverse) return false;
           return !panelItem!.item_tags.some(it => it.tag_id === t.id);
@@ -284,11 +284,12 @@
   );
 
   // Tags scoped to the selected universe for the page filter dropdown
+  // Also includes global tags (universe_id = null) which apply to all universes
   let pageFilterTags = $derived(
     selectedUniverse
       ? allTags.filter(t => {
           const u = universes.find(u => u.slug === selectedUniverse);
-          return u ? t.universe_id === u.id : true;
+          return u ? t.universe_id === u.id || t.universe_id === null : true;
         })
       : allTags
   );
