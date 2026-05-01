@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { supabase } from '$lib/supabase';
 import type { RequestHandler } from './$types';
 
-const MIN_APPEARANCES = 10;
+const MIN_APPEARANCES = 5;
 
 export const GET: RequestHandler = async ({ url }) => {
   const universeSlug = url.searchParams.get('universe') ?? 'minecraft';
@@ -17,22 +17,26 @@ export const GET: RequestHandler = async ({ url }) => {
     return json({ error: 'Universe not found' }, { status: 404 });
   }
 
-  const { data: items, error } = await supabase
+  // Single query: fetch all items for the universe so we can compute totalVotes
+  // and rank eligible items without a second round-trip.
+  const { data: allItems, error } = await supabase
     .from('items')
-    .select('id, name, image_url, wins, appearances')
-    .eq('universe_id', universe.id)
-    .gte('appearances', MIN_APPEARANCES);
+    .select('id, name, image_url, wins, appearances, is_active')
+    .eq('universe_id', universe.id);
 
   if (error) {
     return json({ error: error.message }, { status: 500 });
   }
 
-  const ranked = (items ?? [])
+  const totalVotes = (allItems ?? []).reduce((sum, i) => sum + i.wins, 0);
+
+  const ranked = (allItems ?? [])
+    .filter(i => i.is_active && i.appearances >= MIN_APPEARANCES)
     .map(item => ({
       ...item,
       win_rate: item.appearances > 0 ? item.wins / item.appearances : 0,
     }))
     .sort((a, b) => b.win_rate - a.win_rate);
 
-  return json({ items: ranked });
+  return json({ items: ranked, totalVotes });
 };

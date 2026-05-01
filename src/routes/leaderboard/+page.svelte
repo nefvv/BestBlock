@@ -10,18 +10,33 @@
     win_rate: number;
   };
 
+  const REQUIRED_VOTES = 10;
+
   let items = $state<LeaderboardItem[]>([]);
   let loading = $state(true);
   let error = $state('');
-  const MIN_APPEARANCES = 10;
+  let voteCount = $state(0);
+  let totalVotes = $state<number | null>(null);
+  const MIN_APPEARANCES = 5;
+
+  let unlocked = $derived(voteCount >= REQUIRED_VOTES);
+  let votesLeft = $derived(Math.max(0, REQUIRED_VOTES - voteCount));
 
   onMount(async () => {
+    voteCount = parseInt(localStorage.getItem('vote_count') ?? '0', 10);
+
+    if (voteCount < REQUIRED_VOTES) {
+      loading = false;
+      return;
+    }
+
     const res = await fetch('/api/leaderboard?universe=minecraft');
     const data = await res.json();
     if (data.error) {
       error = data.error;
     } else {
       items = data.items;
+      totalVotes = data.totalVotes;
     }
     loading = false;
   });
@@ -30,7 +45,21 @@
 <main>
   <a href="/" class="back">← Vote</a>
   <h1>Leaderboard</h1>
-  <p class="subtitle">Minimum {MIN_APPEARANCES} appearances to qualify</p>
+
+  {#if !unlocked && !loading}
+    <div class="locked">
+      <div class="lock-icon">🔒</div>
+      <h2>Leaderboard Locked</h2>
+      <p>Vote <strong>{votesLeft}</strong> more time{votesLeft === 1 ? '' : 's'} to unlock the leaderboard.</p>
+      <a href="/" class="vote-btn">Start Voting →</a>
+    </div>
+  {:else}
+  <p class="subtitle">
+    Minimum {MIN_APPEARANCES} appearances to qualify
+    {#if totalVotes !== null}
+      · <strong>{totalVotes.toLocaleString()}</strong> total votes cast
+    {/if}
+  </p>
 
   {#if loading}
     <table>
@@ -91,6 +120,7 @@
       </tbody>
     </table>
   {/if}
+  {/if}
 </main>
 
 <style>
@@ -110,8 +140,48 @@
 
   h1 { font-size: 2rem; margin: 0.5rem 0 0.25rem; }
   .subtitle { color: #888; margin-bottom: 2rem; font-size: 0.9rem; }
-  .loading, .empty { color: #999; }
+  .empty { color: #999; }
   .error { color: red; }
+
+  .locked {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 4rem 2rem;
+    gap: 0.75rem;
+  }
+
+  .lock-icon {
+    font-size: 3.5rem;
+    line-height: 1;
+  }
+
+  .locked h2 {
+    font-size: 1.6rem;
+    margin: 0;
+  }
+
+  .locked p {
+    color: #555;
+    font-size: 1rem;
+    margin: 0;
+  }
+
+  .vote-btn {
+    display: inline-block;
+    margin-top: 0.75rem;
+    padding: 0.6rem 1.5rem;
+    background: #4caf50;
+    color: #fff;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: bold;
+    font-size: 1rem;
+    transition: background 0.2s;
+  }
+  .vote-btn:hover { background: #43a047; }
 
   @keyframes shimmer {
     0%   { background-position: -400px 0; }

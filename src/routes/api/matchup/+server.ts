@@ -28,7 +28,8 @@ export const GET: RequestHandler = async ({ url }) => {
   const { data: items, error } = await supabase
     .from('items')
     .select('id, name, slug, image_url, appearances')
-    .eq('universe_id', universe.id);
+    .eq('universe_id', universe.id)
+    .eq('is_active', true);
 
   if (error) {
     console.error('[matchup] items query error:', error.message);

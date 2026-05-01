@@ -25,6 +25,7 @@
 		<nav>
 			<a href="/" class:active={$page.url.pathname === '/'}>Vote</a>
 			<a href="/leaderboard" class:active={$page.url.pathname === '/leaderboard'}>Leaderboard</a>
+			<a href="/browse" class:active={$page.url.pathname.startsWith('/browse')}>Browse</a>
 		</nav>
 	</div>
 </header>
