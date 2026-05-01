@@ -1,5 +1,4 @@
 import { json } from '@sveltejs/kit';
-import { supabase } from '$lib/supabase';
 import { supabaseAdmin } from '$lib/server/supabase-admin';
 import { requireAdminToken } from '$lib/server/admin-guard';
 import type { RequestHandler } from './$types';
@@ -9,14 +8,14 @@ export const GET: RequestHandler = async ({ url, request }) => {
   const universeSlug = url.searchParams.get('universe');
 
   // Fetch all universes for the filter dropdown
-  const { data: universes, error: uListErr } = await supabase
+  const { data: universes, error: uListErr } = await supabaseAdmin
     .from('universes')
     .select('id, name, slug')
     .order('name');
 
   if (uListErr) return json({ error: uListErr.message }, { status: 500 });
 
-  let query = supabase
+  let query = supabaseAdmin
     .from('items')
     .select('id, name, slug, image_url, wins, appearances, is_active, universe_id, universes(name, slug), categories(name, slug), item_tags(tag_id)')
     .order('name');
