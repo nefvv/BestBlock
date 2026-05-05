@@ -7,7 +7,7 @@ export const GET: RequestHandler = async ({ request }) => {
   requireAdminToken(request);
   const { data, error } = await supabaseAdmin
     .from('universes')
-    .select('id, name, slug')
+    .select('id, name, slug, matchup_tag_id')
     .order('name');
   if (error) return json({ error: error.message }, { status: 500 });
   return json({ universes: data ?? [] });

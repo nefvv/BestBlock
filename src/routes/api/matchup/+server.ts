@@ -13,11 +13,12 @@ export const GET: RequestHandler = async ({ url }) => {
   const universeSlug = url.searchParams.get('universe') ?? 'minecraft';
   console.log(`[matchup] request for universe: ${universeSlug}`);
 
-  const { data: universe, error: uErr } = await supabase
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: universe, error: uErr } = await (supabase as any)
     .from('universes')
-    .select('id')
+    .select('id, matchup_tag_id')
     .eq('slug', universeSlug)
-    .single();
+    .single() as { data: { id: string; matchup_tag_id: string | null } | null; error: { message: string } | null };
 
   if (uErr || !universe) {
     console.error('[matchup] universe lookup failed:', uErr?.message);
@@ -25,11 +26,28 @@ export const GET: RequestHandler = async ({ url }) => {
   }
   console.log(`[matchup] universe id: ${universe.id}`);
 
-  const { data: items, error } = await supabase
+  let itemQuery = supabase
     .from('items')
     .select('id, name, slug, image_url, appearances')
     .eq('universe_id', universe.id)
     .eq('is_active', true);
+
+  // If a matchup tag filter is configured, only include items with that tag
+  if (universe.matchup_tag_id) {
+    const { data: taggedRows } = await supabase
+      .from('item_tags')
+      .select('item_id')
+      .eq('tag_id', universe.matchup_tag_id);
+    const taggedIds = (taggedRows ?? []).map((r: { item_id: string }) => r.item_id);
+    if (taggedIds.length < 2) {
+      console.error(`[matchup] matchup tag filter left fewer than 2 items (${taggedIds.length})`);
+      return json({ error: `Not enough items with the matchup tag (found ${taggedIds.length}, need at least 2)` }, { status: 500 });
+    }
+    itemQuery = itemQuery.in('id', taggedIds);
+  }
+
+  const { data: items, error } = await itemQuery as unknown as
+    { data: { id: string; name: string; slug: string; image_url: string | null; appearances: number }[] | null; error: { message: string } | null };
 
   if (error) {
     console.error('[matchup] items query error:', error.message);
@@ -48,7 +66,7 @@ export const GET: RequestHandler = async ({ url }) => {
 
   // Pick each item independently: 50% truly random, 50% from low-seen pool
   function pickOne() {
-    return Math.random() < 0.5 ? pickFrom(items) : pickFrom(lowSeenPool);
+    return Math.random() < 0.5 ? pickFrom(items!) : pickFrom(lowSeenPool);
   }
 
   let left = pickOne();

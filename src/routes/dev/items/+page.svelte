@@ -16,7 +16,7 @@
     });
   }
 
-  type Universe = { id: string; name: string; slug: string };
+  type Universe = { id: string; name: string; slug: string; matchup_tag_id: string | null };
   type Tag = { id: string; name: string; tag_group: string | null; universe_id: string | null };
   type ItemTag = { tag_id: string; tags: Tag };
   type Item = {
@@ -87,6 +87,15 @@
   let newTagWorking = $state(false);
   let newTagError = $state('');
   let confirmDeleteTagId = $state<string | null>(null);
+
+  // Batch tag state
+  let batchTagId = $state('');
+  let batchWorking = $state(false);
+  let batchError = $state('');
+
+  // Matchup filter state
+  let matchupTagWorking = $state(false);
+  let matchupTagError = $state('');
 
   // Derived: universe id for the currently selected universe filter
   let currentUniverseId = $derived(
@@ -478,6 +487,9 @@
     newTagGroup = '';
     newTagError = '';
     confirmDeleteTagId = null;
+    batchTagId = '';
+    batchError = '';
+    matchupTagError = '';
   }
 
   function closeTagsPanel() {
@@ -558,6 +570,53 @@
     if (data.error) { newTagError = data.error; return; }
     allTags = allTags.filter(t => t.id !== tagId);
     confirmDeleteTagId = null;
+  }
+
+  // Count of items in the current loaded list that don't already have batchTagId
+  let batchUntaggedCount = $derived(
+    batchTagId ? items.filter(i => !i.item_tags.some(t => t.tag_id === batchTagId)).length : 0
+  );
+
+  // The matchup_tag_id for the currently selected universe
+  let currentMatchupTagId = $derived(
+    universes.find(u => u.slug === selectedUniverse)?.matchup_tag_id ?? null
+  );
+
+  async function tagAllUntagged() {
+    if (!batchTagId) return;
+    const untagged = items.filter(i => !i.item_tags.some(t => t.tag_id === batchTagId));
+    if (untagged.length === 0) { batchError = 'All items already have this tag.'; return; }
+    batchWorking = true;
+    batchError = '';
+    try {
+      for (const item of untagged) {
+        await devFetch(`/api/dev/items/${item.id}/tags`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tag_id: batchTagId }),
+        });
+        items = items.map(i =>
+          i.id === item.id ? { ...i, item_tags: [...i.item_tags, { tag_id: batchTagId }] } : i
+        );
+      }
+    } finally {
+      batchWorking = false;
+    }
+  }
+
+  async function saveMatchupTag(tagId: string | null) {
+    if (!currentUniverseId) return;
+    matchupTagWorking = true;
+    matchupTagError = '';
+    const res = await devFetch(`/api/dev/universes/${currentUniverseId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ matchup_tag_id: tagId || null }),
+    });
+    const data = await res.json();
+    matchupTagWorking = false;
+    if (data.error) { matchupTagError = data.error; return; }
+    universes = universes.map(u => u.id === currentUniverseId ? data.universe : u);
   }
 </script>
 
@@ -867,6 +926,9 @@
               {#if t.tag_group}<em class="tag-group-label">{t.tag_group}:</em>{/if}
               {t.name}
             </span>
+            {#if !selectedUniverse}
+              <span class="tag-universe-label">{universes.find(u => u.id === t.universe_id)?.name ?? '—'}</span>
+            {/if}
             {#if confirmDeleteTagId === t.id}
               <span class="tag-confirm-text">Delete?</span>
               <button class="tag-del-confirm" onclick={() => deleteTag(t.id)}>Yes</button>
@@ -877,6 +939,55 @@
           </div>
         {/each}
       </div>
+    {/if}
+
+    {#if selectedUniverse}
+      <hr />
+      <h3>Batch tag</h3>
+      <p class="tags-disabled-note" style="margin:0 0 0.5rem">Apply a tag to all items in this universe that don't have it yet.</p>
+      {#if pageFilterTags.length === 0}
+        <p class="no-tags">No tags for this universe yet.</p>
+      {:else}
+        <label class="field-label">
+          Tag to apply
+          <select bind:value={batchTagId}>
+            <option value="">Pick a tag…</option>
+            {#each pageFilterTags as t}
+              <option value={t.id}>{t.tag_group ? `${t.tag_group}: ` : ''}{t.name}</option>
+            {/each}
+          </select>
+        </label>
+        {#if batchTagId}
+          <p class="batch-count">{batchUntaggedCount} item{batchUntaggedCount === 1 ? '' : 's'} without this tag</p>
+        {/if}
+        {#if batchError}<p class="error small">{batchError}</p>{/if}
+        <button class="btn-add" onclick={tagAllUntagged} disabled={batchWorking || !batchTagId || batchUntaggedCount === 0}>
+          {batchWorking ? 'Tagging…' : batchTagId ? `Apply to ${batchUntaggedCount} item${batchUntaggedCount === 1 ? '' : 's'}` : 'Apply'}
+        </button>
+      {/if}
+
+      <hr />
+      <h3>Matchup filter</h3>
+      <p class="tags-disabled-note" style="margin:0 0 0.5rem">Only items with this tag will appear in voting. Leave empty to show all active items.</p>
+      {#if pageFilterTags.length === 0}
+        <p class="no-tags">No tags for this universe yet.</p>
+      {:else}
+        <label class="field-label">
+          Required tag
+          <select
+            value={currentMatchupTagId ?? ''}
+            onchange={(e) => saveMatchupTag((e.target as HTMLSelectElement).value || null)}
+            disabled={matchupTagWorking}
+          >
+            <option value="">All active items (no filter)</option>
+            {#each pageFilterTags as t}
+              <option value={t.id}>{t.tag_group ? `${t.tag_group}: ` : ''}{t.name}</option>
+            {/each}
+          </select>
+        </label>
+        {#if matchupTagError}<p class="error small">{matchupTagError}</p>{/if}
+        {#if matchupTagWorking}<p class="no-tags">Saving…</p>{/if}
+      {/if}
     {/if}
   </aside>
 {/if}
@@ -1367,12 +1478,14 @@
   .tags-disabled-note { font-size: 0.8rem; color: #aaa; margin: 0.25rem 0 0; font-weight: 400; }
 
   .tag-manage-list { display: flex; flex-direction: column; gap: 0.3rem; }
+  .batch-count { font-size: 0.82rem; color: #555; margin: 0.25rem 0; }
   .tag-manage-row {
     display: flex; align-items: center; gap: 0.4rem;
     padding: 0.35rem 0.5rem;
     background: #f9f9f9; border: 1px solid #eee; border-radius: 7px;
   }
   .tag-manage-name { flex: 1; font-size: 0.85rem; color: #333; }
+  .tag-universe-label { font-size: 0.75rem; color: #aaa; font-style: italic; margin-right: 0.25rem; }
   .tag-group-label { font-style: normal; color: #818cf8; font-size: 0.78rem; margin-right: 0.2rem; }
   .tag-del-btn {
     background: none; border: none; cursor: pointer;

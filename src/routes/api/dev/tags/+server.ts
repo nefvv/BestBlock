@@ -9,7 +9,7 @@ export const GET: RequestHandler = async ({ url, request }) => {
 
   let query = supabaseAdmin
     .from('tags')
-    .select('id, name, tag_group, universe_id, universes(slug)')
+    .select('id, name, tag_group, universe_id')
     .order('tag_group', { nullsFirst: true })
     .order('name');
 
