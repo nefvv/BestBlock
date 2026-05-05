@@ -10,7 +10,7 @@ export const GET: RequestHandler = async ({ url, request }) => {
   // Fetch all universes for the filter dropdown
   const { data: universes, error: uListErr } = await supabaseAdmin
     .from('universes')
-    .select('id, name, slug')
+    .select('id, name, slug, matchup_tag_id')
     .order('name');
 
   if (uListErr) return json({ error: uListErr.message }, { status: 500 });
