@@ -90,6 +90,7 @@
 
   // Batch tag state
   let batchTagId = $state('');
+  let batchExcludeTagId = $state('');
   let batchWorking = $state(false);
   let batchError = $state('');
 
@@ -488,6 +489,7 @@
     newTagError = '';
     confirmDeleteTagId = null;
     batchTagId = '';
+    batchExcludeTagId = '';
     batchError = '';
     matchupTagError = '';
   }
@@ -573,8 +575,13 @@
   }
 
   // Count of items in the current loaded list that don't already have batchTagId
+  // (and optionally don't have batchExcludeTagId)
   let batchUntaggedCount = $derived(
-    batchTagId ? items.filter(i => !i.item_tags.some(t => t.tag_id === batchTagId)).length : 0
+    batchTagId ? items.filter(i => {
+      if (i.item_tags.some(t => t.tag_id === batchTagId)) return false;
+      if (batchExcludeTagId && i.item_tags.some(t => t.tag_id === batchExcludeTagId)) return false;
+      return true;
+    }).length : 0
   );
 
   // The matchup_tag_id for the currently selected universe
@@ -584,8 +591,12 @@
 
   async function tagAllUntagged() {
     if (!batchTagId) return;
-    const untagged = items.filter(i => !i.item_tags.some(t => t.tag_id === batchTagId));
-    if (untagged.length === 0) { batchError = 'All items already have this tag.'; return; }
+    const untagged = items.filter(i => {
+      if (i.item_tags.some(t => t.tag_id === batchTagId)) return false;
+      if (batchExcludeTagId && i.item_tags.some(t => t.tag_id === batchExcludeTagId)) return false;
+      return true;
+    });
+    if (untagged.length === 0) { batchError = 'All matching items already have this tag.'; return; }
     batchWorking = true;
     batchError = '';
     try {
@@ -944,7 +955,7 @@
     {#if selectedUniverse}
       <hr />
       <h3>Batch tag</h3>
-      <p class="tags-disabled-note" style="margin:0 0 0.5rem">Apply a tag to all items in this universe that don't have it yet.</p>
+      <p class="tags-disabled-note" style="margin:0 0 0.5rem">Apply a tag to items in this universe. Optionally skip items that already have a certain tag.</p>
       {#if pageFilterTags.length === 0}
         <p class="no-tags">No tags for this universe yet.</p>
       {:else}
@@ -957,8 +968,17 @@
             {/each}
           </select>
         </label>
+        <label class="field-label">
+          Skip items that have <span class="opt">(optional)</span>
+          <select bind:value={batchExcludeTagId}>
+            <option value="">No exclusion — tag all</option>
+            {#each pageFilterTags.filter(t => t.id !== batchTagId) as t}
+              <option value={t.id}>{t.tag_group ? `${t.tag_group}: ` : ''}{t.name}</option>
+            {/each}
+          </select>
+        </label>
         {#if batchTagId}
-          <p class="batch-count">{batchUntaggedCount} item{batchUntaggedCount === 1 ? '' : 's'} without this tag</p>
+          <p class="batch-count">{batchUntaggedCount} item{batchUntaggedCount === 1 ? '' : 's'} will be tagged</p>
         {/if}
         {#if batchError}<p class="error small">{batchError}</p>{/if}
         <button class="btn-add" onclick={tagAllUntagged} disabled={batchWorking || !batchTagId || batchUntaggedCount === 0}>
