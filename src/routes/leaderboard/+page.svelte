@@ -69,8 +69,8 @@
           <th></th>
           <th>Name</th>
           <th>Win Rate</th>
-          <th>Wins</th>
-          <th>Appearances</th>
+          <th class="col-hide">Wins</th>
+          <th class="col-hide">Appearances</th>
         </tr>
       </thead>
       <tbody>
@@ -80,8 +80,8 @@
             <td class="img-cell"><div class="skel skel-img"></div></td>
             <td><div class="skel" style="width:{60 + (i * 17) % 80}px"></div></td>
             <td><div class="skel" style="width:3rem"></div></td>
-            <td><div class="skel" style="width:2rem"></div></td>
-            <td><div class="skel" style="width:2.5rem"></div></td>
+            <td class="col-hide"><div class="skel" style="width:2rem"></div></td>
+            <td class="col-hide"><div class="skel" style="width:2.5rem"></div></td>
           </tr>
         {/each}
       </tbody>
@@ -113,8 +113,8 @@
             </td>
             <td class="name">{item.name}</td>
             <td class="winrate">{(item.win_rate * 100).toFixed(1)}%</td>
-            <td>{item.wins}</td>
-            <td>{item.appearances}</td>
+            <td class="col-hide">{item.wins}</td>
+            <td class="col-hide">{item.appearances}</td>
           </tr>
         {/each}
       </tbody>
@@ -229,4 +229,14 @@
   .img-cell img { width: 32px; height: 32px; image-rendering: pixelated; display: block; }
   .name { font-weight: bold; }
   .winrate { font-weight: bold; color: #4caf50; }
+
+  @media (max-width: 480px) {
+    main { margin: 1.5rem auto; }
+    h1 { font-size: 1.6rem; }
+
+    .col-hide { display: none; }
+
+    th, td { padding: 0.5rem 0.4rem; font-size: 0.85rem; }
+    .rank { width: 1.5rem; }
+  }
 </style>

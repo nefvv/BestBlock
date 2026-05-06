@@ -198,6 +198,11 @@
   h1 { font-size: 2.5rem; margin-bottom: 0.25rem; }
   .subtitle { color: #666; margin-bottom: 2rem; }
 
+  @media (max-width: 480px) {
+    main { margin: 2rem auto; }
+    h1 { font-size: 1.9rem; }
+  }
+
   @keyframes shimmer {
     0%   { background-position: -400px 0; }
     100% { background-position: 400px 0; }
@@ -275,6 +280,25 @@
     font-size: 1.5rem;
     font-weight: bold;
     color: #999;
+  }
+
+  @media (max-width: 480px) {
+    .matchup { gap: 0.75rem; margin: 1.25rem 0; }
+
+    .item {
+      width: calc(50% - 0.375rem);
+      height: auto;
+      padding: 1.25rem 0.75rem;
+      gap: 0.75rem;
+    }
+
+    .item img { width: 72px; height: 72px; }
+
+    .item span { font-size: 0.9rem; min-height: 2.4em; }
+
+    .skel-img { width: 72px; height: 72px; }
+
+    .vs { font-size: 1.1rem; flex-shrink: 0; }
   }
 
   .nav-links {

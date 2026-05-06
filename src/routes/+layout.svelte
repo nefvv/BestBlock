@@ -231,4 +231,17 @@
 		color: #555;
 		text-align: center;
 	}
+
+	@media (max-width: 480px) {
+		.header-inner { padding: 0 1rem; }
+
+		nav a {
+			font-size: 0.8rem;
+			padding: 0.35rem 0.5rem;
+		}
+
+		.footer-inner { justify-content: center; text-align: center; }
+		.about-bio { max-width: 100%; }
+		.socials { justify-content: center; }
+	}
 </style>
