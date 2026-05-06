@@ -129,7 +129,7 @@
 </script>
 
 <main>
-  <h1>BestBlock</h1>
+  <h1>What is the best Block?</h1>
   <p class="subtitle">Which one is better?</p>
 
   {#if loading}
@@ -173,7 +173,7 @@
         <a href="/leaderboard" class="leaderboard-link unlocked">View Leaderboard →</a>
       {:else}
         <div class="leaderboard-locked">
-          <span class="leaderboard-link locked">🔒 View Leaderboard</span>
+          <span class="leaderboard-link locked">Vote to view Leaderboard</span>
           <div class="unlock-progress">
             <div class="progress-bar">
               <div class="progress-fill" style="width: {(voteCount / REQUIRED_VOTES) * 100}%"></div>
