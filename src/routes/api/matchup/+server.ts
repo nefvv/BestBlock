@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { supabase } from '$lib/supabase';
+import { supabaseAdmin as supabase } from '$lib/server/supabase-admin';
 import type { RequestHandler } from './$types';
 
 const LOW_SEEN_PERCENTILE = 0.10; // bottom 10%
