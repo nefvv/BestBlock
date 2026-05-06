@@ -172,10 +172,15 @@
       {#if leaderboardUnlocked}
         <a href="/leaderboard" class="leaderboard-link unlocked">View Leaderboard →</a>
       {:else}
-        <span class="leaderboard-link locked">
-          View Leaderboard →
-          <span class="tooltip">Vote {votesLeft} more time{votesLeft === 1 ? '' : 's'} to unlock</span>
-        </span>
+        <div class="leaderboard-locked">
+          <span class="leaderboard-link locked">🔒 View Leaderboard</span>
+          <div class="unlock-progress">
+            <div class="progress-bar">
+              <div class="progress-fill" style="width: {(voteCount / REQUIRED_VOTES) * 100}%"></div>
+            </div>
+            <span class="progress-label">{voteCount} / {REQUIRED_VOTES} votes — {votesLeft} more to unlock</span>
+          </div>
+        </div>
       {/if}
     </div>
   </div>
@@ -294,8 +299,43 @@
   }
 
   .leaderboard-link.locked {
-    color: #bbb;
+    color: #aaa;
     cursor: default;
+    font-size: 0.9rem;
+  }
+
+  .leaderboard-locked {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .unlock-progress {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .progress-bar {
+    width: 180px;
+    height: 6px;
+    background: #e0e0e0;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: #4caf50;
+    border-radius: 99px;
+    transition: width 0.3s ease;
+  }
+
+  .progress-label {
+    font-size: 0.78rem;
+    color: #888;
   }
 
   .leaderboard-link.unlocked {
@@ -311,34 +351,6 @@
     100% { transform: scale(1); }
   }
 
-  .tooltip {
-    display: none;
-    position: absolute;
-    bottom: calc(100% + 8px);
-    left: 50%;
-    transform: translateX(-50%);
-    background: #333;
-    color: #fff;
-    font-size: 0.78rem;
-    padding: 0.35rem 0.7rem;
-    border-radius: 6px;
-    white-space: nowrap;
-    pointer-events: none;
-  }
-
-  .tooltip::after {
-    content: '';
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    border: 5px solid transparent;
-    border-top-color: #333;
-  }
-
-  .leaderboard-link.locked:hover .tooltip {
-    display: block;
-  }
 
   .load-error { color: #c0392b; margin-top: 2rem; }
   .retry {

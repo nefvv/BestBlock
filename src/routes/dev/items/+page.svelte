@@ -658,6 +658,7 @@
       }}
     />
     <button class="btn-reload" onclick={load}>Reload</button>
+    <button class="btn-reset-gate" onclick={() => { try { localStorage.removeItem('vote_count'); } catch {} alert('Vote gate reset — refresh the main page to see the locked state.'); }}>Reset vote gate</button>
     {#if tokenStorageWarning}
       <span class="token-warning">⚠ {tokenStorageWarning}</span>
     {/if}
@@ -1177,6 +1178,18 @@
     cursor: pointer;
   }
   .btn-reload:hover { background: #d97706; }
+
+  .btn-reset-gate {
+    padding: 0.375rem 0.75rem;
+    background: #6b7280;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  .btn-reset-gate:hover { background: #4b5563; }
+
   .token-warning { color: #b45309; font-size: 0.82rem; }
 
   .controls {
