@@ -39,7 +39,7 @@
 		<div class="about">
 			<p class="about-name">nefv</p>
 			<p class="about-bio">
-				 I'm nefv and I love vocaloids and do most things for fun. Follow me on YouTube and TikTok
+				 Hi, I'm nefv and I love vocaloids and do most things for fun. Follow me on YouTube and TikTok
 			</p>
 		</div>
 		<div class="socials">
