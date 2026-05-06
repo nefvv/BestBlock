@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { supabaseAdmin } from '$lib/server/supabase-admin';
 import { requireAdminToken } from '$lib/server/admin-guard';
+import { invalidatePoolCache } from '$lib/server/matchup-pool-cache';
 import type { RequestHandler } from './$types';
 
 export const PATCH: RequestHandler = async ({ params, request }) => {
@@ -18,6 +19,9 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
     .single() as { data: { id: string; name: string; slug: string; matchup_tag_id: string | null } | null; error: { message: string } | null };
 
   if (error) return json({ error: error.message }, { status: 500 });
+
+  // Bust the matchup pool cache so the next request picks up the new tag config
+  if (data) invalidatePoolCache(data.slug);
 
   // Sync is_active based on the matchup tag filter
   if (matchup_tag_id) {
