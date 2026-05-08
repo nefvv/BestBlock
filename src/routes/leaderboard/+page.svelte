@@ -11,6 +11,8 @@
   };
 
   const REQUIRED_VOTES = 10;
+  const SPOTLIGHT_DURATION = 1800; // ms the big card is held before shrinking
+  const SHRINK_DURATION = 600;     // ms for the shrink transition
 
   let items = $state<LeaderboardItem[]>([]);
   let loading = $state(true);
@@ -19,8 +21,31 @@
   let totalVotes = $state<number | null>(null);
   const MIN_APPEARANCES = 5;
 
+  // 'spotlight' → show big centered card
+  // 'shrink'    → animate card toward table
+  // 'done'      → show normal table
+  let introPhase = $state<'spotlight' | 'shrink' | 'done'>('done');
+  let introTimers: ReturnType<typeof setTimeout>[] = [];
+
   let unlocked = $derived(voteCount >= REQUIRED_VOTES);
   let votesLeft = $derived(Math.max(0, REQUIRED_VOTES - voteCount));
+  let firstItem = $derived(items[0] ?? null);
+
+  function skipIntro() {
+    introTimers.forEach(clearTimeout);
+    introTimers = [];
+    introPhase = 'done';
+  }
+
+  function runIntro() {
+    introPhase = 'spotlight';
+    introTimers.push(setTimeout(() => {
+      introPhase = 'shrink';
+      introTimers.push(setTimeout(() => {
+        introPhase = 'done';
+      }, SHRINK_DURATION));
+    }, SPOTLIGHT_DURATION));
+  }
 
   onMount(async () => {
     voteCount = parseInt(localStorage.getItem('vote_count') ?? '0', 10);
@@ -37,8 +62,11 @@
     } else {
       items = data.items;
       totalVotes = data.totalVotes;
+      if (items.length > 0) runIntro();
     }
     loading = false;
+
+    return () => introTimers.forEach(clearTimeout);
   });
 </script>
 
@@ -54,6 +82,29 @@
       <a href="/" class="vote-btn">Start Voting →</a>
     </div>
   {:else}
+
+  <!-- #1 spotlight overlay -->
+  {#if introPhase !== 'done' && firstItem}
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+    <div
+      class="intro-overlay"
+      class:shrinking={introPhase === 'shrink'}
+      onclick={skipIntro}
+    >
+      <div class="intro-card" class:shrinking={introPhase === 'shrink'}>
+        <div class="intro-crown">🏆</div>
+        <div class="intro-rank">#1</div>
+        {#if firstItem.image_url}
+          <img class="intro-img" src={firstItem.image_url} alt={firstItem.name} />
+        {/if}
+        <div class="intro-name">{firstItem.name}</div>
+        <div class="intro-winrate">{(firstItem.win_rate * 100).toFixed(1)}% win rate</div>
+      </div>
+      <p class="intro-skip">Click anywhere to skip</p>
+    </div>
+  {/if}
+
+  <div class="table-wrap" class:hidden={introPhase !== 'done'}>
   <p class="subtitle">
     Minimum {MIN_APPEARANCES} appearances to qualify
     {#if totalVotes !== null}
@@ -104,7 +155,7 @@
       </thead>
       <tbody>
         {#each items as item, i}
-          <tr>
+          <tr class="rank-{i + 1 <= 3 ? i + 1 : 'other'}">
             <td class="rank">{i + 1}</td>
             <td class="img-cell">
               {#if item.image_url}
@@ -120,6 +171,7 @@
       </tbody>
     </table>
   {/if}
+  </div> <!-- end table-wrap -->
   {/if}
 </main>
 
@@ -222,13 +274,159 @@
     padding: 0.6rem 0.75rem;
     border-bottom: 1px solid #f0f0f0;
     vertical-align: middle;
+    transition: font-size 0.2s;
   }
 
   .rank { color: #999; font-size: 0.9rem; width: 2rem; }
+
+  /* ── Gold row (1st) ── */
+  tr.rank-1 {
+    background: rgba(240,180,41,0.1);
+  }
+  tr.rank-1 td {
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 2px solid rgba(240,180,41,0.3);
+  }
+  .rank-1 .rank  { color: #f0b429; font-size: 1.4rem; font-weight: 800; }
+  .rank-1 .name  { font-size: 1.15rem; }
+  .rank-1 .winrate { font-size: 1.05rem; }
+  .rank-1 .img-cell img { width: 48px; height: 48px; }
+
+  /* ── Silver row (2nd) ── */
+  tr.rank-2 {
+    background: rgba(168,169,173,0.1);
+  }
+  tr.rank-2 td {
+    padding-top: 0.8rem;
+    padding-bottom: 0.8rem;
+    border-bottom: 1px solid rgba(168,169,173,0.25);
+  }
+  .rank-2 .rank  { color: #a8a9ad; font-size: 1.15rem; font-weight: 700; }
+  .rank-2 .name  { font-size: 1.05rem; }
+  .rank-2 .img-cell img { width: 40px; height: 40px; }
+
+  /* ── Bronze row (3rd) ── */
+  tr.rank-3 {
+    background: rgba(205,127,50,0.08);
+  }
+  tr.rank-3 td {
+    border-bottom: 1px solid rgba(205,127,50,0.2);
+  }
+  .rank-3 .rank  { color: #cd7f32; font-weight: 700; }
+
   .img-cell { width: 40px; }
   .img-cell img { width: 32px; height: 32px; image-rendering: pixelated; display: block; }
   .name { font-weight: bold; }
   .winrate { font-weight: bold; color: #4caf50; }
+
+  /* ── Intro overlay ── */
+  .intro-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: rgba(0, 0, 0, 0.82);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    cursor: pointer;
+    animation: overlay-in 0.4s ease;
+  }
+
+  .intro-overlay.shrinking {
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+
+  @keyframes overlay-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  .intro-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+    background: #fff;
+    border-radius: 20px;
+    padding: 2.5rem 3rem;
+    box-shadow: 0 0 60px rgba(240, 180, 41, 0.4);
+    border: 3px solid #f0b429;
+    animation: card-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.5s ease, opacity 0.5s ease;
+  }
+
+  .intro-card.shrinking {
+    transform: scale(0.15) translateY(-120vh);
+    opacity: 0;
+  }
+
+  @keyframes card-in {
+    from { transform: scale(0.5); opacity: 0; }
+    to   { transform: scale(1);   opacity: 1; }
+  }
+
+  .intro-crown {
+    font-size: 3rem;
+    line-height: 1;
+    animation: crown-bounce 0.6s 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  @keyframes crown-bounce {
+    from { transform: translateY(-20px) scale(0.6); opacity: 0; }
+    to   { transform: translateY(0) scale(1); opacity: 1; }
+  }
+
+  .intro-rank {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #f0b429;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .intro-img {
+    width: 120px;
+    height: 120px;
+    image-rendering: pixelated;
+    border-radius: 8px;
+  }
+
+  .intro-name {
+    font-size: 1.8rem;
+    font-weight: 800;
+    color: #111;
+    text-align: center;
+  }
+
+  .intro-winrate {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #4caf50;
+  }
+
+  .intro-skip {
+    color: rgba(255,255,255,0.4);
+    font-size: 0.8rem;
+    margin: 0;
+  }
+
+  /* ── Table visibility ── */
+  .table-wrap {
+    animation: table-in 0.4s ease;
+  }
+
+  .table-wrap.hidden {
+    visibility: hidden;
+  }
+
+  @keyframes table-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
 
   @media (max-width: 480px) {
     main { margin: 1.5rem auto; }

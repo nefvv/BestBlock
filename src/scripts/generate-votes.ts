@@ -7,7 +7,7 @@ const supabase = createClient<Database>(
   process.env.SUPABASE_SERVICE_ROLE_KEY_PROD!
 );
 
-const VOTES_PER_ITEM = 15; // ensures every item exceeds the 10-vote minimum
+const TARGET_VOTES = process.env.VOTES_COUNT ? parseInt(process.env.VOTES_COUNT, 10) : null;
 
 async function generateVotes() {
   // Load all items
@@ -20,6 +20,10 @@ async function generateVotes() {
     process.exit(1);
   }
   console.log(`Loaded ${items.length} items`);
+
+  // If VOTES_COUNT is set use it directly, otherwise default to 15 per item
+  const totalVotes = TARGET_VOTES ?? items.length * 15;
+  const VOTES_PER_ITEM = Math.ceil(totalVotes / items.length);
 
   const votes: { winner_id: string; loser_id: string; voter_key: string }[] = [];
 
