@@ -1,9 +1,10 @@
 <script lang="ts">
-  // Controller details (DSGVO Art. 13 (1) a). Fill in before deploying.
+  // Controller details (DSGVO Art. 13 (1) a). Add real name and postal address here if the site
+  // becomes commercial; address lines are rendered only when present.
   const controller = {
-    name: '[NAME]',
-    address: ['[STRASSE HAUSNUMMER]', '[PLZ ORT]', 'Deutschland / Germany'],
-    email: '[E-MAIL]'
+    name: 'nefv',
+    address: [] as string[],
+    email: 'cdfsfasfasfwgfs@gmail.com'
   };
   const updated = { de: '16. Oktober 2026', en: 'October 16, 2026' };
 </script>
