@@ -75,7 +75,7 @@
 			</a>
 		</div>
 	</div>
-	<p class="footer-copy">© {currentYear} nefv · Built with SvelteKit</p>
+	<p class="footer-copy">© {currentYear} nefv · Built with SvelteKit · <a href="/privacy">Datenschutz / Privacy</a></p>
 </footer>
 
 <style>
@@ -230,6 +230,14 @@
 		font-size: 0.78rem;
 		color: #555;
 		text-align: center;
+	}
+
+	.footer-copy a {
+		color: inherit;
+	}
+
+	.footer-copy a:hover {
+		color: #aaa;
 	}
 
 	@media (max-width: 480px) {
